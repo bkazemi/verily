@@ -3,6 +3,31 @@
 Changes that matter to people using Verily, newest first. Versions before 0.7.0 are in the
 [git history](https://github.com/bkazemi/verily/commits/v0.6.0).
 
+## [0.10.0] - 2026-11-06
+
+### Added
+
+- **A badge can ask for recent proof with `max-age`,** such as `max-age="30d"`, or
+  `{ maxAgeMs }` from script. A record whose account was last proved before then reads
+  as Unconfirmed on that badge only. The site client's `connections()` takes `maxAgeMs`
+  too, and `recent`, `withMaxAge` and `parseMaxAge` are exported for your own checks.
+- **A sign-in card shows an Authenticated date** where the sign-in came more than a day
+  before the last approval, as after a renewal by another method.
+- **`npx verily github-app` creates the GitHub App for an instance** through GitHub's
+  manifest flow, with `--org` and `--name`.
+
+### Changed
+
+- **Verification lasts a year by default,** up from 30 days (`validityMs`). A
+  published proof that `recheck()` still finds extends its record once half the term is
+  gone, and a raised `validityMs` lengthens records still running.
+
+### Fixed
+
+- **The Cloudflare starter sets `global_fetch_strictly_public`,** so Worker fetches go
+  out as public requests. An instance made with an older `init` should add the flag to
+  its `wrangler.jsonc`.
+
 ## [0.9.5] - 2026-10-16
 
 ### Changed
