@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastProved, type ArtifactProvider, type LocalAccount } from '../src/core/index.js';
+import {
+  lastProved,
+  parseMaxAge,
+  type ArtifactProvider,
+  type LocalAccount,
+} from '../src/core/index.js';
 import { createVerily } from '../src/server/index.js';
 import {
   alice,
@@ -637,4 +642,15 @@ test('the dialog renews a record in JSON, which revives a retired one under its 
   assert.equal(revived.retiredAt, undefined);
   assert.equal(revived.authenticatedAt, f.now());
   assert.equal((await f.service.mine(alice)).length, 1);
+});
+
+test('a max age is read as seconds or with a unit, and nothing else', () => {
+  assert.equal(parseMaxAge('90'), 90000);
+  assert.equal(parseMaxAge('90s'), 90000);
+  assert.equal(parseMaxAge('15m'), 900000);
+  assert.equal(parseMaxAge('12h'), 43200000);
+  assert.equal(parseMaxAge(' 30d '), 30 * 86400000);
+
+  for (const bad of [null, undefined, '', 'd', '-1d', '1.5d', '30 days', '1w'])
+    assert.equal(parseMaxAge(bad), undefined, String(bad));
 });

@@ -810,11 +810,16 @@ function externalCard(
     ]);
   }
 
-  // When an artifact was last read belongs with the other times, not inside a sentence.
-  // Only artifact methods drift: a sign-in is established once and does not go stale.
+  // When the account was last proved: a published proof when it was last read, and a
+  // sign-in or mailed code when it happened, so a reader can judge how recent it is.
   const main = evidence.attestations.external[0];
 
-  if (main.artifactUrl && !retired) dateRows.push(['Last checked', main.confirmedAt]);
+  if (!retired)
+    dateRows.push(
+      main.artifactUrl
+        ? ['Last checked', main.confirmedAt]
+        : ['Authenticated', evidence.authenticatedAt],
+    );
 
   for (const [label, time] of dateRows) {
     dates.append(node('dt', label), node('dd', moment(time)));

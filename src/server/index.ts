@@ -630,7 +630,9 @@ function accountCard(e: Evidence, external: Attestations['external'], now: numbe
             : [
                 ['Approved', e.approvedAt],
                 [e.expiresAt > now ? 'Valid until' : 'Expired on', e.expiresAt],
-                ['Last checked', external[0].artifactUrl ? external[0].confirmedAt : undefined],
+                external[0].artifactUrl
+                  ? ['Last checked', external[0].confirmedAt]
+                  : ['Authenticated', e.authenticatedAt],
               ],
         )}
       </div>

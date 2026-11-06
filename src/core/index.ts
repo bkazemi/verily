@@ -677,6 +677,51 @@ export function lastProved(evidence: Pick<Evidence, 'authenticatedAt' | 'attesta
 }
 
 /**
+ * Whether a record's account was last proved within `maxAgeMs` of `now`. A reader who
+ * wants recent proof sets its own bound: a sign-in counts once, a year ago or this morning,
+ * and only the reader knows how old is too old.
+ */
+export function recent(
+  evidence: Pick<Evidence, 'authenticatedAt' | 'attestations'>,
+  maxAgeMs: number,
+  now: number,
+): boolean {
+  return now - lastProved(evidence) <= maxAgeMs;
+}
+
+/**
+ * The record as a reader with a `maxAgeMs` bound sees it. A verified record last proved
+ * before the bound reads as unconfirmed: not disproved, only not proved recently enough.
+ * With no bound the record is returned as is.
+ */
+export function withMaxAge<T extends Evidence>(
+  evidence: T,
+  maxAgeMs: number | undefined,
+  now: number,
+): T {
+  return maxAgeMs !== undefined &&
+    evidence.status === 'verified' &&
+    !recent(evidence, maxAgeMs, now)
+    ? { ...evidence, status: 'unconfirmed' }
+    : evidence;
+}
+
+/**
+ * A max age written as a whole number with an optional unit: `s`, `m`, `h` or `d`. A bare
+ * number is seconds, as in HTTP and OpenID Connect. Returns milliseconds, or undefined
+ * for anything else.
+ */
+export function parseMaxAge(text: string | null | undefined): number | undefined {
+  const match = /^\s*(\d+)\s*([smhd]?)\s*$/.exec(text ?? '');
+
+  if (!match) return undefined;
+
+  const unit = { '': 1000, s: 1000, m: 60000, h: 3600000, d: 86400000 }[match[2]!]!;
+
+  return Number(match[1]) * unit;
+}
+
+/**
  * The word for a record's state. Evidence can be read after it was issued, so an approval
  * that has run out since reads as expired whatever status it was issued with.
  */

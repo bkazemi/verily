@@ -800,6 +800,8 @@ test('an unrecognised method is omitted rather than described, and oauth offers 
   assert.match(signedIn.dialog.textContent, /Signed in with GitHub/);
   assert.ok(!signedIn.dialog.links().some((link) => link.title.startsWith('View the proof')));
   assert.ok(!signedIn.dialog.textContent.includes('last checked'));
+  // a sign-in shows when it happened, so a reader can judge how recent it is
+  assert.match(signedIn.dialog.textContent, /Authenticated/);
 });
 
 test('a proof gone unread reads as unconfirmed, not as an approval that ran out', async () => {
@@ -2801,6 +2803,92 @@ test('one account on several records is one card, and counts once', async () => 
   two.verily.presentConnections(pair, [linked('a', 'alice', 100), linked('b', 'bob', 200)]);
   assert.equal(pillText(pair), '@alice+1');
   assert.equal((await two.cards(pair)).cards.length, 3);
+});
+
+test('a max age reads accounts proved before it as unconfirmed', async () => {
+  const { verily, cards } = await groupHarness({});
+  const host = new Element();
+  const day = 86400000;
+
+  verily.presentConnections(
+    host,
+    [
+      linked('a', 'alice', 100, { authenticatedAt: Date.now() - 40 * day }),
+      linked('b', 'bob', 200, { authenticatedAt: Date.now() - day }),
+    ],
+    { maxAgeMs: 30 * day },
+  );
+
+  // alice signed in too long ago, so bob leads and nothing else is counted
+  assert.equal(pillText(host), '@bob');
+
+  const opened = await cards(host);
+  const alice = opened.cards.find((card) => card.textContent.includes('@alice'))!;
+
+  assert.match(alice.textContent, /Unconfirmed/);
+
+  // without a max age both count
+  const plain = new Element();
+
+  verily.presentConnections(plain, [
+    linked('a', 'alice', 100, { authenticatedAt: Date.now() - 40 * day }),
+    linked('b', 'bob', 200, { authenticatedAt: Date.now() - day }),
+  ]);
+
+  assert.equal(pillText(plain), '@alice+1');
+});
+
+test('a max age is judged on the proof dates of a signed record, not the ones supplied', async () => {
+  const key = await signer(await generateSigningKey('verifier.test'));
+  const at = (name: string) => `https://verifier.test/api/verily/connections/${name}`;
+  const day = 86400000;
+  const recent = Date.now() - day;
+  const old = Date.now() - 40 * day;
+
+  const signedBy = (record: ReturnType<typeof linked>) => {
+    const { status: _status, ...rest } = record;
+
+    return key.sign({ type: 'verily-evidence', version: 1, issuedAt: 1, ...rest } as never);
+  };
+
+  const record = (id: string, handle: string, authenticatedAt: number) =>
+    linked(id, handle, 100, { authenticatedAt, signedUrl: `${at(id)}?format=signed` });
+
+  const { verily, cards } = await groupHarness({
+    keys: { keys: [key.key] },
+    // supplied as recent, signed as old
+    aged: await signedBy(record('aged', 'alice', old)),
+    // supplied as old, signed as recent
+    young: await signedBy(record('young', 'bob', recent)),
+  });
+
+  const host = new Element();
+
+  verily.presentConnections(host, [record('aged', 'alice', recent), record('young', 'bob', old)], {
+    maxAgeMs: 30 * day,
+  });
+
+  // before the checks come back, the supplied dates decide
+  assert.equal(pillText(host), '@alice');
+
+  for (let i = 0; i < 100 && pillText(host) !== '@bob'; i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+  // once signed, alice's old proof is too old and bob's recent one counts
+  assert.equal(pillText(host), '@bob');
+
+  const opened = await cards(host);
+
+  const state = (handle: string) =>
+    opened.dialog
+      .all()
+      .filter((found) => found.className.includes('account'))
+      .find((found) => found.textContent.includes(`@${handle}`))!
+      .all()
+      .find((found) => found.className === 'state')!.textContent;
+
+  assert.equal(state('alice'), 'Unconfirmed');
+  assert.equal(state('bob'), 'Verified');
 });
 
 test('new records that leave the pill unchanged still open in the dialog', async () => {

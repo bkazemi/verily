@@ -1,4 +1,4 @@
-import { accountsOf, type Evidence } from '../core/index.js';
+import { accountsOf, parseMaxAge, withMaxAge, type Evidence } from '../core/index.js';
 import { routePath } from '../core/routes.js';
 import {
   badgeShown,
@@ -134,7 +134,7 @@ function details(element: HTMLElement) {
         }
       },
       latestGroup.get(element),
-      accounts,
+      (records) => accounts(aged(element, records)),
       managers.get(element),
       openHosts.has(element),
     );
@@ -156,6 +156,11 @@ export interface Arrangement {
    * open or shut each either way.
    */
   detailsOpen?: boolean;
+  /**
+   * How recently an account must have been proved to count as verified, in milliseconds.
+   * An older record reads as unconfirmed. Unset, a record counts until it expires.
+   */
+  maxAgeMs?: number;
 }
 
 /**
@@ -167,6 +172,26 @@ const stackedHosts = new WeakSet<HTMLElement>();
 const quietHosts = new WeakSet<HTMLElement>();
 const openHosts = new WeakSet<HTMLElement>();
 
+/** The max age each host was given, where the page set one. */
+const maxAges = new WeakMap<HTMLElement, number>();
+
+/** Sets or clears a host's max age. */
+function bound(element: HTMLElement, maxAgeMs: number | undefined) {
+  if (maxAgeMs === undefined) maxAges.delete(element);
+  else maxAges.set(element, maxAgeMs);
+}
+
+/**
+ * The records as this host's max age has them read. Call it on records already resolved
+ * by `standing()`, since a signed record can carry different proof dates.
+ */
+function aged(element: HTMLElement, records: Evidence[]): Evidence[] {
+  const maxAgeMs = maxAges.get(element);
+  const now = Date.now();
+
+  return records.map((e) => withMaxAge(e, maxAgeMs, now));
+}
+
 /**
  * How many accounts a pill names before it counts the rest. A stacked pill pays for each
  * row in the page's height. A panel floats over the page and pays nothing, but it cannot
@@ -176,7 +201,9 @@ const stackedAccounts = 4;
 const peekedAccounts = 8;
 
 /** Records how a host's pill is arranged, from what the page last said. */
-function arrange(element: HTMLElement, { stacked, peek, detailsOpen }: Arrangement) {
+function arrange(element: HTMLElement, { stacked, peek, detailsOpen, maxAgeMs }: Arrangement) {
+  bound(element, maxAgeMs);
+
   if (detailsOpen) openHosts.add(element);
   else openHosts.delete(element);
 
@@ -229,7 +256,7 @@ function accounts(records: Evidence[]): Account[] {
  * `load` gives the records afresh when the dialog opens and as it stays open.
  */
 function presentGroup(element: HTMLElement, records: Evidence[], load: () => Promise<Evidence[]>) {
-  const ordered = accounts(records.map(standing));
+  const ordered = accounts(aged(element, records.map(standing)));
   const verified = ordered.filter(live);
   const lead = verified[0] ?? ordered[0]!;
 
@@ -600,8 +627,14 @@ export function init({ backendUrl, handoffUrl }: { backendUrl: string; handoffUr
     },
     async mountBadge(
       element: HTMLElement,
-      { connectionId, evidence }: { connectionId: string; evidence?: Evidence },
+      {
+        connectionId,
+        evidence,
+        maxAgeMs,
+      }: { connectionId: string; evidence?: Evidence; maxAgeMs?: number },
     ) {
+      bound(element, maxAgeMs);
+
       // Evidence already in hand renders at once. Otherwise a host with nothing to show
       // gets the waiting pill, whose frame and mark the finished badge keeps; a host that
       // already shows a badge keeps it up until the check answers, so a periodic refresh
@@ -635,7 +668,7 @@ export function init({ backendUrl, handoffUrl }: { backendUrl: string; handoffUr
         });
 
         const draw = () => {
-          const badge = renderBadge(element, standing(e));
+          const badge = renderBadge(element, aged(element, [standing(e)])[0]!);
 
           // Null means the pill on screen is unchanged. Its handler stands, and reads the above.
           if (badge) opens(element, badge);
@@ -664,7 +697,11 @@ export function init({ backendUrl, handoffUrl }: { backendUrl: string; handoffUr
 
       arrange(element, arrangement);
 
-      if (ids.length === 1) return client.mountBadge(element, { connectionId: ids[0]! });
+      if (ids.length === 1)
+        return client.mountBadge(element, {
+          connectionId: ids[0]!,
+          maxAgeMs: arrangement.maxAgeMs,
+        });
 
       if (!badgeShown(element)) renderBadgePending(element);
 
@@ -930,6 +967,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('verily-badge')
         'stacked',
         'peek',
         'details-open',
+        'max-age',
       ];
 
       private handed?: unknown;
@@ -1007,6 +1045,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('verily-badge')
           stacked: this.getAttribute('stacked') !== null,
           peek: this.getAttribute('peek') !== 'off',
           detailsOpen: this.getAttribute('details-open') !== null,
+          maxAgeMs: parseMaxAge(this.getAttribute('max-age')),
         };
 
         // The holder's own badge, where the page says so: its dialog connects another
@@ -1082,7 +1121,12 @@ if (typeof customElements !== 'undefined' && !customElements.get('verily-badge')
           return;
         }
 
-        if (backendUrl) void init({ backendUrl }).mountBadge(this, { connectionId, evidence });
+        if (backendUrl)
+          void init({ backendUrl }).mountBadge(this, {
+            connectionId,
+            evidence,
+            maxAgeMs: arrangement.maxAgeMs,
+          });
       }
     },
   );

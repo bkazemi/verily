@@ -24,6 +24,46 @@ function signed(payload: object, secret = key) {
 
 const now = () => Math.floor(Date.now() / 1000);
 
+test('a site client with a max age reads older sign-ins as unconfirmed', async () => {
+  const day = 86400000;
+
+  const record = (id: string, authenticatedAt: number) => ({
+    id,
+    status: 'verified',
+    authenticatedAt,
+    attestations: {
+      local: { by: 'backend', method: 'declared', confirmedAt: 1 },
+      external: [{ by: 'provider', method: 'oauth', confirmedAt: authenticatedAt }],
+    },
+  });
+
+  const client = createSiteClient({
+    instance,
+    site: 'partner',
+    key,
+    fetch: (async () =>
+      Response.json({
+        connections: {
+          'u-1': [record('old', Date.now() - 40 * day), record('new', Date.now() - day)],
+        },
+      })) as unknown as typeof fetch,
+  });
+
+  const { 'u-1': bounded } = await client.connections(['u-1'], { maxAgeMs: 30 * day });
+
+  assert.deepEqual(
+    bounded!.map((e) => e.status),
+    ['unconfirmed', 'verified'],
+  );
+
+  const { 'u-1': plain } = await client.connections(['u-1']);
+
+  assert.deepEqual(
+    plain!.map((e) => e.status),
+    ['verified', 'verified'],
+  );
+});
+
 test('a site client signs a handoff the instance can check', async () => {
   const client = createSiteClient({ instance, site: 'partner', key });
 

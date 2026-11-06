@@ -1,4 +1,4 @@
-import type { Evidence, LocalKind, Visibility } from '../core/index.js';
+import { withMaxAge, type Evidence, type LocalKind, type Visibility } from '../core/index.js';
 
 /**
  * For a site that uses a hosted Verily instance instead of running its own. The site's
@@ -250,11 +250,13 @@ export function createSiteClient(options: SiteClientOptions) {
      * them with. Only this site can read them. Every id asked for is in the answer, with an
      * empty list for a subject who has none. Revoked and expired records are included, so
      * show one only when its `status` is `verified`. With `cacheMs` set, an answer read
-     * within it is reused unless `fresh` asks for a new one.
+     * within it is reused unless `fresh` asks for a new one. With `maxAgeMs` set, a
+     * verified record whose account was last proved longer ago than that reads as
+     * `unconfirmed`.
      */
     async connections(
       ids: string[],
-      { fresh = false }: { fresh?: boolean } = {},
+      { fresh = false, maxAgeMs }: { fresh?: boolean; maxAgeMs?: number } = {},
     ): Promise<Record<string, Evidence[]>> {
       // No prototype, so an id such as `__proto__` is an entry like any other.
       const answer: Record<string, Evidence[]> = Object.create(null);
@@ -304,7 +306,8 @@ export function createSiteClient(options: SiteClientOptions) {
         }
       }
 
-      for (const [id, name] of names) answer[id] = found[name] ?? [];
+      for (const [id, name] of names)
+        answer[id] = (found[name] ?? []).map((e) => withMaxAge(e, maxAgeMs, now));
 
       return answer;
     },
