@@ -6,3 +6,4 @@ package-lock.json
 .agents/
 .codex/
 .wrangler/
+docs/design/*.html
