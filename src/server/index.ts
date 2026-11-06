@@ -9,6 +9,7 @@ import {
   isArtifactProvider,
   isCodeProvider,
   isRedirectProvider,
+  authenticatedEarlier,
   lastProved,
   accountsOf,
   localSide,
@@ -632,7 +633,7 @@ function accountCard(e: Evidence, external: Attestations['external'], now: numbe
                 [e.expiresAt > now ? 'Valid until' : 'Expired on', e.expiresAt],
                 external[0].artifactUrl
                   ? ['Last checked', external[0].confirmedAt]
-                  : ['Authenticated', e.authenticatedAt],
+                  : ['Authenticated', authenticatedEarlier(e) ? e.authenticatedAt : undefined],
               ],
         )}
       </div>

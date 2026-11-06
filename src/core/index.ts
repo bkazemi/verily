@@ -677,6 +677,17 @@ export function lastProved(evidence: Pick<Evidence, 'authenticatedAt' | 'attesta
 }
 
 /**
+ * Whether a sign-in or mailed code happened more than a day before the record was last
+ * approved. That only happens after a renewal by another method. Otherwise the two dates
+ * match and a card shows only the approval.
+ */
+export function authenticatedEarlier(
+  evidence: Pick<Evidence, 'authenticatedAt' | 'approvedAt'>,
+): boolean {
+  return evidence.approvedAt - evidence.authenticatedAt > 86400000;
+}
+
+/**
  * Whether a record's account was last proved within `maxAgeMs` of `now`. A reader who
  * wants recent proof sets its own bound: a sign-in counts once, a year ago or this morning,
  * and only the reader knows how old is too old.

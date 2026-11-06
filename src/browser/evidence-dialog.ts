@@ -5,6 +5,7 @@ import {
   externalLink,
   externalName,
   externalSince,
+  authenticatedEarlier,
   lastProved,
   localSide,
   proofTitle,
@@ -811,15 +812,14 @@ function externalCard(
   }
 
   // When the account was last proved: a published proof when it was last read, and a
-  // sign-in or mailed code when it happened, so a reader can judge how recent it is.
+  // sign-in or mailed code when it happened, where that is not already the approval date.
   const main = evidence.attestations.external[0];
 
-  if (!retired)
-    dateRows.push(
-      main.artifactUrl
-        ? ['Last checked', main.confirmedAt]
-        : ['Authenticated', evidence.authenticatedAt],
-    );
+  if (!retired) {
+    if (main.artifactUrl) dateRows.push(['Last checked', main.confirmedAt]);
+    else if (authenticatedEarlier(evidence))
+      dateRows.push(['Authenticated', evidence.authenticatedAt]);
+  }
 
   for (const [label, time] of dateRows) {
     dates.append(node('dt', label), node('dd', moment(time)));

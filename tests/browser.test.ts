@@ -800,8 +800,19 @@ test('an unrecognised method is omitted rather than described, and oauth offers 
   assert.match(signedIn.dialog.textContent, /Signed in with GitHub/);
   assert.ok(!signedIn.dialog.links().some((link) => link.title.startsWith('View the proof')));
   assert.ok(!signedIn.dialog.textContent.includes('last checked'));
-  // a sign-in shows when it happened, so a reader can judge how recent it is
-  assert.match(signedIn.dialog.textContent, /Authenticated/);
+  // a sign-in on the day it was approved shows only the approval date
+  assert.ok(!signedIn.dialog.textContent.includes('Authenticated'));
+
+  // renewed later by another method, the sign-in date is shown apart
+  const renewed = await renderDialog(
+    {
+      local: { by: 'backend', method: 'declared', confirmedAt: 1 },
+      external: [{ by: 'provider', method: 'oauth', confirmedAt: 2 }],
+    },
+    { approvedAt: 1 + 40 * 86400000 },
+  );
+
+  assert.match(renewed.dialog.textContent, /Authenticated/);
 });
 
 test('a proof gone unread reads as unconfirmed, not as an approval that ran out', async () => {
