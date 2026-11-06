@@ -358,6 +358,18 @@
             <span class="eyebrow">Proof gone unread</span
             ><verily-badge backend-url="/api/verily" connection-id="unconfirmed"></verily-badge>
           </div>
+          <div class="state">
+            <span class="eyebrow">Signed in 60 days ago</span
+            ><verily-badge backend-url="/api/verily" connection-id="aged"></verily-badge>
+          </div>
+          <div class="state">
+            <span class="eyebrow">Same, max-age="30d"</span
+            ><verily-badge
+              backend-url="/api/verily"
+              connection-id="aged"
+              max-age="30d"
+            ></verily-badge>
+          </div>
         </div>
       </section>
       <section class="states">

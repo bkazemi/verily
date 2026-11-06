@@ -24,6 +24,8 @@ const extra: Record<
     /** How the holder lists the account, or that they retired it. */
     mark?: 'preferred' | 'unused';
     retired?: true;
+    /** Days since the account was last signed in to, where not yesterday. */
+    provedDaysAgo?: number;
   }
 > = {
   discord: { provider: 'discord', providerName: 'Discord', handle: 'joe', joined: '2016-05-13' },
@@ -56,6 +58,14 @@ const extra: Record<
     handle: 'joe-2019',
     joined: '2019-01-04',
     retired: true,
+  },
+  // Signed in two months ago: verified, and too old for a badge with max-age="30d".
+  aged: {
+    provider: 'github',
+    providerName: 'GitHub',
+    handle: 'joe',
+    joined: '2012-03-08',
+    provedDaysAgo: 60,
   },
 };
 
@@ -135,6 +145,8 @@ const server = createServer((request, response) => {
       confirmedAt: Date.now() - 3600000,
     };
 
+    const provedDaysAgo = extra[id]?.provedDaysAgo ?? 1;
+
     const evidence: Evidence = {
       id,
       local: { label: 'Joe', reference: 'joesite-member-1' },
@@ -205,8 +217,8 @@ const server = createServer((request, response) => {
             id
           ] ?? 40),
       // The retired account was last proved long before its holder retired it.
-      authenticatedAt: Date.now() - 86400000 * (extra[id]?.retired ? 200 : 1),
-      approvedAt: Date.now() - 86400000 * (extra[id]?.retired ? 200 : 1),
+      authenticatedAt: Date.now() - 86400000 * (extra[id]?.retired ? 200 : provedDaysAgo),
+      approvedAt: Date.now() - 86400000 * (extra[id]?.retired ? 200 : provedDaysAgo),
       visibilityApprovedAt: Date.now() - 86400000,
       expiresAt:
         ['expired', 'revoked'].includes(id) || extra[id]?.retired
@@ -234,7 +246,11 @@ const server = createServer((request, response) => {
                 : ['current', 'unconfirmed'].includes(id)
                   ? [proof]
                   : [
-                      { by: 'provider', method: 'oauth', confirmedAt: Date.now() - 86400000 },
+                      {
+                        by: 'provider',
+                        method: 'oauth',
+                        confirmedAt: Date.now() - 86400000 * provedDaysAgo,
+                      },
                       ...(id === 'signed-in'
                         ? [
                             {
