@@ -851,6 +851,8 @@ function validAttestation(attestation: unknown): boolean {
     Number.isFinite(attestation.confirmedAt) &&
     (attestation.expect === undefined || typeof attestation.expect === 'string') &&
     (attestation.dnssec === undefined || typeof attestation.dnssec === 'boolean') &&
+    // Read with new URL when labelled, so only an http(s) origin may arrive.
+    (attestation.relay === undefined || httpUrl(attestation.relay)) &&
     // Rendered as a link later, so only http(s) may ever reach an href.
     (attestation.artifactUrl === undefined || httpUrl(attestation.artifactUrl))
   );

@@ -1102,3 +1102,26 @@ test('the operator reads every record, public and unlisted, in the order they we
     [open],
   );
 });
+
+test('a removal from the external side names the record subject to the provider only', async () => {
+  const provider = fakeProvider();
+  const seen: unknown[] = [];
+  const authorizationUrl = provider.authorizationUrl.bind(provider);
+
+  // a relay needs the subject to find the consent
+  provider.authorizationUrl = (input) => {
+    seen.push(input.local?.id);
+
+    return authorizationUrl(input);
+  };
+
+  const f = fixture(provider),
+    { id } = await f.connect();
+
+  for (const kind of ['share-revoke', 'revoke'] as const) {
+    const flow = await f.service.start(undefined, id, kind);
+
+    assert.equal(seen.at(-1), alice.id);
+    assert.equal((await f.service.flow(flow.flowId, flow.binding)).local, undefined);
+  }
+});

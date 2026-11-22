@@ -477,11 +477,12 @@ export class VerilyService {
     // nothing about the account it would have to show.
     let account: ExternalAccount | undefined;
 
-    const provider = await this.transaction(async (tx) => {
-      // Whose link this is. A flow against an existing connection may carry no local
-      // subject of its own, and the record is the authority on it in any case.
-      let subject = local;
+    // Whose link this is. A flow against an existing connection may carry no local
+    // subject of its own, and the record is the authority on it in any case. A relay is
+    // told it to find the consent; the flow itself stays without a local holder.
+    let subject = local;
 
+    const provider = await this.transaction(async (tx) => {
       let connection: Connection | undefined;
 
       if (kind !== 'connect') {
@@ -622,6 +623,7 @@ export class VerilyService {
               challenge: hash(verifier),
               redirectUri: `${this.baseUrl}/callback`,
               ...(account ? { account } : {}),
+              ...(subject ? { local: subject } : {}),
             }),
           }
         : { flowId: flow.id, binding };
@@ -1769,6 +1771,8 @@ export class VerilyService {
       method: providerMethod(provider),
       confirmedAt: flow.authenticatedAt!,
     };
+
+    if (isRedirectProvider(provider) && provider.relay) external.relay = provider.relay;
 
     // Only a published proof has somewhere for a reader to go, and it is kept with what
     // they should find there so the same check can be run again later. Where that is

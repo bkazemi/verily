@@ -105,6 +105,11 @@ export interface Attestation {
    */
   dnssec?: boolean;
   /**
+   * The origin of the Verily instance that ran the sign-in for this backend. This backend
+   * never saw the provider, so the account is that instance's word.
+   */
+  relay?: string;
+  /**
    * When this side was last confirmed. For `declared` and `oauth` that is the moment it
    * was established; artifact methods drift out of date and are reconfirmed on a schedule.
    * A `declared` side that carries a proof is the site's own DNS naming this verifier, and
@@ -373,10 +378,17 @@ export interface RedirectProvider {
   name: string;
   /** Absent means oauth, the shape this interface describes. */
   method?: 'oauth';
+  /** The origin of the Verily instance this sign-in is relayed through, if it is. */
+  relay?: string;
   authorizationUrl(input: {
     state: string;
     challenge: string;
     redirectUri: string;
+    /**
+     * The local account whose link this is: the holder's own, or the record's on a removal
+     * from the external side. A relay names it to the instance.
+     */
+    local?: LocalAccount;
     /**
      * The account the flow must show, on a flow the holder of its record started. There is
      * no account to choose then, so the provider need not be made to offer the choice.
@@ -853,16 +865,17 @@ export function externalName(external: ExternalAccount): string {
 export function attestationLabel(
   method: string,
   names: { site: string; provider: string },
-  proof: Pick<Attestation, 'artifactUrl' | 'dnssec'> = {},
+  proof: Pick<Attestation, 'artifactUrl' | 'dnssec' | 'relay'> = {},
 ): string | undefined {
   const dnssec = proof.dnssec ? ', validated by DNSSEC' : '';
+  const relay = proof.relay ? `, relayed by ${new URL(proof.relay).host}` : '';
 
   return {
     // A site's word carries a proof only where its own DNS was read naming this verifier.
     declared: proof.artifactUrl
       ? `Stated by ${names.site}, whose DNS names this verifier${dnssec}`
       : `Stated by ${names.site}`,
-    oauth: `Signed in with ${names.provider}`,
+    oauth: `Signed in with ${names.provider}${relay}`,
     gist: `Published a proof on ${names.provider}`,
     backlink: `Linked back to ${names.site}`,
     dns: `Published a proof in its DNS${dnssec}`,

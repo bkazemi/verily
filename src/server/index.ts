@@ -53,6 +53,8 @@ export { githubProvider } from './github.js';
 
 export { discordProvider } from './discord.js';
 
+export { relayProvider } from './relay.js';
+
 export { youtubeProvider } from './youtube.js';
 
 export { githubGistProvider } from './github-gist.js';
@@ -1783,6 +1785,7 @@ export function createVerily(options: ServerOptions) {
     ...new Set([
       ...service.providers.filter(isRedirectProvider).map(
         (p) =>
+          p.relay ??
           new URL(
             p.authorizationUrl({
               state: 'state',
