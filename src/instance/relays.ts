@@ -15,9 +15,6 @@ const codeMs = 60000;
 /** One cookie per transaction, so a second relay in another tab leaves the first intact. */
 const bindingCookie = (state: string) => `verily_relay_${hash(state).slice(0, 16)}`;
 
-/** Not relayed until Google's review covers sites the instance does not run. */
-const notRelayed = ['youtube'];
-
 /** A relay waiting on the provider's callback. */
 interface Txn {
   site: string;
@@ -91,9 +88,7 @@ export class Relays {
 
     return this.providers
       .filter(isRedirectProvider)
-      .filter(
-        (p) => !p.relay && !notRelayed.includes(p.id) && (!allowed || allowed.includes(p.id)),
-      );
+      .filter((p) => !p.relay && (!allowed || allowed.includes(p.id)));
   }
 
   /**
