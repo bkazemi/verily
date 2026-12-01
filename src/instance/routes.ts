@@ -32,5 +32,7 @@ export const own = new Set([
   '/site/enter',
   '/site/enter.js',
   '/site/session',
+  '/relay/authorize',
+  '/relay/token',
   '/.well-known/verily-keys.json',
 ]);

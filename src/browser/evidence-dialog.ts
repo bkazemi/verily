@@ -1,5 +1,6 @@
 import {
   attestationLabel,
+  relayNote,
   externalId,
   externalIdGroups,
   externalLink,
@@ -16,7 +17,8 @@ import {
 } from '../core/index.js';
 import { markStyles, verificationMark } from './mark.js';
 import dialogCss from './evidence-dialog.css.js';
-import { providerMark } from './provider-mark.js';
+import { markElement, providerMark } from './provider-mark.js';
+import { relay } from '../marks.js';
 import { onSignatureResult, signature, standing, type Signature } from './signed.js';
 import { projectUrl, verilyLogo } from './logo.js';
 import { version } from '../version.js';
@@ -219,16 +221,27 @@ function attestationNote(
   const note = node('div', additional ? '+ ' : '', `muted ${additional ? 'additional' : 'method'}`);
 
   // Evidence is rejected before it reaches here unless every artifact url is http(s).
-  if (!attestation.artifactUrl) {
-    note.append(document.createTextNode(label));
+  if (!attestation.artifactUrl) note.append(document.createTextNode(label));
+  else {
+    const proof = outward(node('a', label), attestation.artifactUrl);
 
-    return [note];
+    proof.title = proofTitle(attestation, moment);
+    note.append(proof);
   }
 
-  const proof = outward(node('a', label), attestation.artifactUrl);
+  // Who relayed it is on the arrow, as its tooltip and its spoken name.
+  // A disclosure, so the name opens by click, tap or keyboard as well as on hover.
+  if (attestation.relay) {
+    const said = relayNote(attestation.relay);
+    const arrow = node('details', '', 'relayed');
+    const summary = node('summary');
 
-  proof.title = proofTitle(attestation, moment);
-  note.append(proof);
+    summary.title = said;
+    summary.setAttribute('aria-label', said);
+    summary.append(markElement(relay, 'relay-mark'));
+    arrow.append(summary, node('span', said));
+    note.append(arrow);
+  }
 
   return [note];
 }

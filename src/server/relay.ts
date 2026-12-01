@@ -29,19 +29,25 @@ export function relayProvider(options: {
     method: 'oauth',
     relay: instance,
     authorizationUrl({ state, challenge, redirectUri, local }) {
-      // The instance checks this account consented to relays before signing anybody in.
+      // The instance looks up this account's consent before handing anybody's account over.
       if (!local) throw new Error('A relay needs the local account');
 
       const url = new URL('/relay/authorize', instance);
 
-      url.search = new URLSearchParams({
-        site: options.site,
-        local: relaySubject(options.key, local.id),
-        provider: options.provider.id,
-        state,
-        code_challenge: challenge,
-        redirect_uri: redirectUri,
-      }).toString();
+      // Signed, so nobody can change the provider, the subject or where the code goes.
+      url.searchParams.set(
+        'token',
+        sign(options.key, {
+          site: options.site,
+          op: 'authorize',
+          subject: relaySubject(options.key, local.id),
+          provider: options.provider.id,
+          state,
+          challenge,
+          redirect_uri: redirectUri,
+          exp: Math.floor(Date.now() / 1000) + 240,
+        }),
+      );
 
       return url.href;
     },
@@ -49,6 +55,8 @@ export function relayProvider(options: {
       const token = sign(options.key, {
         site: options.site,
         op: 'relay',
+        // The instance refuses a code from any other provider.
+        provider: options.provider.id,
         exp: Math.floor(Date.now() / 1000) + 60,
       });
 

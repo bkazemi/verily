@@ -72,6 +72,13 @@ const envelope: Mark = {
   paths: ['M2 3.5h12v9H2z', 'M2.4 4l5.6 4.6L13.6 4'],
 };
 
+/** A forward arrow, drawn here like the key, for a sign-in another instance relayed. */
+export const relay: Mark = {
+  viewBox: '0 0 16 16',
+  stroke: true,
+  paths: ['M10.5 2.5l4 4-4 4', 'M14.5 6.5H7a5 5 0 0 0-5 5v1.5'],
+};
+
 const marks: Record<string, Mark> = { github, discord, youtube, openpgp: key, email: envelope };
 
 /**

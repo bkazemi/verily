@@ -12,6 +12,7 @@ import {
   nodeHandler,
   Pool,
   PostgresStorage,
+  relayProvider,
   type LocalAccount,
 } from '@bkazemi/verily';
 
@@ -50,6 +51,20 @@ const providers = [
           clientSecret: process.env.GOOGLE_CLIENT_SECRET,
         }),
       ]
+    : []),
+  // Sign-in through another Verily instance's provider apps, for a site registered there.
+  // RELAY_PROVIDERS lists them as id:Name, such as `github:GitHub,discord:Discord`.
+  ...(process.env.RELAY_INSTANCE && process.env.RELAY_SITE && process.env.RELAY_KEY
+    ? (process.env.RELAY_PROVIDERS ?? 'github:GitHub').split(',').map((entry) => {
+        const [id, name] = entry.split(':') as [string, string];
+
+        return relayProvider({
+          instance: process.env.RELAY_INSTANCE!,
+          site: process.env.RELAY_SITE!,
+          key: process.env.RELAY_KEY!,
+          provider: { id, name: name ?? id },
+        });
+      })
     : []),
   // Development only: the code is printed here instead of mailed, so anybody reading this
   // terminal can claim any address. A real deployment hands `send` to whatever sends its mail.

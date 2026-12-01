@@ -23,6 +23,7 @@ import { allow, client, limits, prune } from './limits.js';
 import { recheckSites, Registrations, type Registration } from './register.js';
 import { Dashboard } from './dashboard.js';
 import { OwnerSites } from './owner-sites.js';
+import { Relays } from './relays.js';
 import type { DnsOptions } from '../server/domain.js';
 import { own } from './routes.js';
 import { respond, safeHeaders, see, unavailable } from './page.js';
@@ -116,7 +117,7 @@ const manages = (method: string, path: string) => {
 };
 
 /** GETs that create state, and so are limited like every POST. */
-const limitedGets = ['/handoff/request', '/handoff/accept', '/callback'];
+const limitedGets = ['/handoff/request', '/handoff/accept', '/callback', '/relay/authorize'];
 
 /** Matches the library's own bound: large enough for a pasted key, small enough to buffer. */
 const maxBodyBytes = 65536;
@@ -309,6 +310,7 @@ class Server {
   private readonly registrations?: Registrations;
   private readonly dashboard: Dashboard;
   private readonly ownerSites: OwnerSites;
+  private readonly relays: Relays;
   private readonly local: LocalAccount;
 
   constructor(private readonly options: InstanceOptions) {
@@ -321,6 +323,7 @@ class Server {
     this.store = options.store;
     this.auth = new OwnerAuth(this.store, options.ownerKey);
     this.sites = new Sites(this.store, options.sites ?? new Map());
+    this.relays = new Relays(this.store, this.sites, this.origin, options.providers);
 
     this.dashboard = new Dashboard(
       this.store,
@@ -415,6 +418,7 @@ class Server {
     await this.app.service.prune();
     await this.app.service.recheck(this.options.recheckBudget ?? 10);
     await this.auth.prune();
+    await this.relays.prune();
     await prune(this.store);
     await recheckSites(this.store, this.sites, this.origin, this.options.dns);
   }
@@ -485,6 +489,25 @@ class Server {
 
       headers.set('origin', this.origin);
       request = new Request(request, { headers });
+    }
+
+    // A site's backend redeeming a relayed sign-in. It sends no Origin. Only a token the
+    // site's key signed is counted against the site, so a forged one cannot spend its
+    // allowance; anything else counts against the caller's address.
+    if (request.method === 'POST' && url.pathname === '/relay/token') {
+      const signed = this.relays.signer(request);
+
+      const bucket = signed
+        ? {
+            key: `relay/${signed.site.id}`,
+            limit: this.sites.limit(signed.site.id) ?? limits.read,
+          }
+        : { key: client(address), limit: limits.client };
+
+      if (!(await allow(this.store, [bucket])))
+        return respond('Too many requests', html`<p>Try again later.</p>`, 429, 'single');
+
+      return signed ? this.relays.token(request, signed) : unavailable(403);
     }
 
     // The connect dialog on a site's own page, which counts its requests once it knows
@@ -586,6 +609,9 @@ class Server {
     if (request.method === 'GET' && url.pathname === '/site/connections')
       return this.read(request, address);
 
+    if (request.method === 'GET' && url.pathname === '/relay/authorize')
+      return this.relays.authorize(url);
+
     if (request.method === 'GET' && url.pathname === '/handoff/request') {
       const begun = await this.sites.begin(
         url.searchParams.get('site'),
@@ -623,6 +649,13 @@ class Server {
           },
         },
       );
+
+    // A relay's callback shares the provider app's one callback URL with the library's.
+    if (request.method === 'GET' && url.pathname === '/callback') {
+      const relayed = await this.relays.callback(request, url);
+
+      if (relayed) return relayed;
+    }
 
     // Every path that is not one of the instance's own is the library's to answer.
     if (!own.has(url.pathname)) {
@@ -884,9 +917,13 @@ class Server {
         ? url.searchParams.get('site')
         : url.pathname === '/handoff/accept'
           ? String(peek(url.searchParams.get('token') ?? '')?.site ?? '')
-          : found && !found.session.closed
-            ? found.session.site
-            : undefined;
+          : url.pathname === '/relay/authorize'
+            ? // Only a request the site signed is charged to it, so a forged one cannot
+              // spend its allowance.
+              this.relays.authorizing(url)?.site.id
+            : found && !found.session.closed
+              ? found.session.site
+              : undefined;
 
     const site = named && this.sites.sites.has(named) ? named : undefined;
 

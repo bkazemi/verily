@@ -7,7 +7,7 @@ import {
   type ExternalAccount,
 } from '../core/index.js';
 import { logo } from '../logo.js';
-import { markOf, pathAttributes, tones, verification, type MarkTone } from '../marks.js';
+import { markOf, pathAttributes, tones, verification, type Mark, type MarkTone } from '../marks.js';
 import { html, raw, type Html, type OptionalHtml } from './html.js';
 import { styleVersion } from './style.js';
 
@@ -74,23 +74,23 @@ export type Heading = string | { text: string; mark: Html };
 export function marked(text: string, provider: string, method?: string): Heading {
   const mark = markOf(provider, method);
 
-  if (!mark) return text;
+  return mark ? { text, mark: markSvg(mark) } : text;
+}
 
+/** A mark as an inline svg, at the size its class gives it. */
+export function markSvg(mark: Mark, className = 'provider'): Html {
   const attributes = pathAttributes(mark).map(([name, value]) => html` ${raw(name)}="${value}"`);
 
-  return {
-    text,
-    mark: html`
-      <svg
-        class="provider"
-        viewBox="${mark.viewBox}"
-        fill="${mark.stroke ? 'none' : 'currentColor'}"
-        aria-hidden="true"
-        focusable="false">
-        ${mark.paths.map((d) => html`<path d="${d}"${attributes}/>`)}
-      </svg>
-    `,
-  };
+  return html`
+    <svg
+      class="${className}"
+      viewBox="${mark.viewBox}"
+      fill="${mark.stroke ? 'none' : 'currentColor'}"
+      aria-hidden="true"
+      focusable="false">
+      ${mark.paths.map((d) => html`<path d="${d}"${attributes}/>`)}
+    </svg>
+  `;
 }
 
 /**

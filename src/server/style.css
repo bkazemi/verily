@@ -251,7 +251,7 @@ main:has(.accounts) {
   display: flex;
   flex-direction: column;
 }
-.accounts .rest > p:last-of-type {
+.accounts .rest > .how:last-of-type {
   margin-bottom: 0.625rem;
 }
 
@@ -296,6 +296,34 @@ main:has(.accounts) {
   font-size: 0.75rem;
   font-weight: 550;
   letter-spacing: 0.02em;
+}
+
+/* The relay arrow after a relayed sign-in's line. Opening it shows who relayed it. */
+.how .relayed {
+  display: inline;
+  margin-left: 0.3125rem;
+}
+.how .relayed summary {
+  display: inline-block;
+  vertical-align: -0.125rem;
+  list-style: none;
+  cursor: pointer;
+}
+.how .relayed summary::-webkit-details-marker {
+  display: none;
+}
+.how .relayed summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.how .relayed span {
+  margin-left: 0.25rem;
+}
+.how .relay-mark {
+  display: block;
+  width: 0.8125rem;
+  height: 0.8125rem;
 }
 
 /* A provider's mark before its name, at the height of the letters. */
@@ -805,4 +833,36 @@ fieldset p {
   margin: 0.25rem 0 0.875rem 1.5rem;
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+/* The relay line. Its ? opens what the relay means and which sign-ins it covers. */
+.which {
+  display: block;
+}
+.which summary {
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+}
+.which summary::-webkit-details-marker {
+  display: none;
+}
+.which summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.which .ask {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  margin-left: 0.2em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.85em;
+  line-height: 1;
+}
+.which p {
+  margin: 0.4em 0 0;
 }

@@ -314,7 +314,7 @@ const keyAccepted = (site: Site, session: SiteSession) =>
  * The payload of a token signed by one of the site's accepted keys, and the hash of the
  * key that signed it.
  */
-function verified(site: Site, token: string) {
+export function verified(site: Site, token: string) {
   for (const key of accepted(site)) {
     const payload = open(key, token);
 
@@ -490,7 +490,7 @@ export class Sites {
   }
 
   /** A site that may start something new: served, and not suspended. */
-  private active(id: string): Site | undefined {
+  active(id: string): Site | undefined {
     return this.suspended.has(id) ? undefined : this.sites.get(id);
   }
 

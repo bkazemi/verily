@@ -854,6 +854,12 @@ export function externalName(external: ExternalAccount): string {
 }
 
 /**
+ * Who relayed a sign-in, as the evidence gives it on the relay arrow beside the line, so
+ * the line itself reads like any other sign-in.
+ */
+export const relayNote = (relay: string) => `Relayed by ${new URL(relay).host}`;
+
+/**
  * How to describe one side's proof in plain words. It names the attester and the method
  * together and does not rank them: whether a given proof is convincing is the reader's
  * judgement, which is the reason for publishing it rather than a verdict about it.
@@ -865,17 +871,16 @@ export function externalName(external: ExternalAccount): string {
 export function attestationLabel(
   method: string,
   names: { site: string; provider: string },
-  proof: Pick<Attestation, 'artifactUrl' | 'dnssec' | 'relay'> = {},
+  proof: Pick<Attestation, 'artifactUrl' | 'dnssec'> = {},
 ): string | undefined {
   const dnssec = proof.dnssec ? ', validated by DNSSEC' : '';
-  const relay = proof.relay ? `, relayed by ${new URL(proof.relay).host}` : '';
 
   return {
     // A site's word carries a proof only where its own DNS was read naming this verifier.
     declared: proof.artifactUrl
       ? `Stated by ${names.site}, whose DNS names this verifier${dnssec}`
       : `Stated by ${names.site}`,
-    oauth: `Signed in with ${names.provider}${relay}`,
+    oauth: `Signed in with ${names.provider}`,
     gist: `Published a proof on ${names.provider}`,
     backlink: `Linked back to ${names.site}`,
     dns: `Published a proof in its DNS${dnssec}`,

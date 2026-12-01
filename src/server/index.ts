@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   attestationLabel,
+  relayNote,
   externalId,
   externalIdGroups,
   externalLink,
@@ -28,6 +29,7 @@ import {
   type Instruction,
   type LocalAccount,
   type Provider,
+  type RedirectProvider,
   signedBy,
   type SignedDocument,
   type Visibility,
@@ -42,9 +44,19 @@ import {
 import { copyScript, waitScript } from './copy.js';
 import { html, type Content } from './html.js';
 import { highlightHtml } from './highlight.js';
-import { card, externalCard, marked, moment, page, safeUrl, times, verdict } from './render.js';
+import {
+  card,
+  externalCard,
+  marked,
+  markSvg,
+  moment,
+  page,
+  safeUrl,
+  times,
+  verdict,
+} from './render.js';
 import { logo } from '../logo.js';
-import { toneOf } from '../marks.js';
+import { relay, toneOf } from '../marks.js';
 import { stylesheet, styleVersion } from './style.js';
 
 export { VerilyService, Unavailable } from './service.js';
@@ -231,8 +243,9 @@ function attestationNote(
 
   const how = `how${additional ? ' additional' : ''}`;
 
+  // A div, since the relay's <details> would end a <p> early and fall out of it.
   return html`
-    <p class="${how}">
+    <div class="${how}">
       ${additional && '+ '}${
         artifact
           ? html`
@@ -241,8 +254,12 @@ function attestationNote(
               </a>
             `
           : label
+      }${
+        attestation.relay &&
+        // A disclosure, so the name opens by click, tap or keyboard as well as on hover.
+        html`<details class="relayed"><summary title="${relayNote(attestation.relay)}" aria-label="${relayNote(attestation.relay)}">${markSvg(relay, 'relay-mark')}</summary><span>${relayNote(attestation.relay)}</span></details>`
       }
-    </p>
+    </div>
   `;
 }
 
@@ -985,6 +1002,38 @@ export function createVerily(options: ServerOptions) {
   const entry = (flow: { flowId: string; authorizationUrl?: string }) =>
     flow.authorizationUrl ?? `${prefix}/flows/${flow.flowId}`;
 
+  const relayed = (p: Provider) => isRedirectProvider(p) && p.relay !== undefined;
+
+  // The line naming the relay names one instance, so every relayed provider uses the same one.
+  const relayOrigins = new Set(
+    service.providers.filter(relayed).map((p) => (p as RedirectProvider).relay!),
+  );
+
+  if (relayOrigins.size > 1) throw new Error('Relayed providers must all use one instance');
+
+  const relayOrigin = [...relayOrigins][0];
+  const relayVia = relayOrigin && new URL(relayOrigin).host;
+
+  /**
+   * The line that says who relays a sign-in, under every list that offers one. Starting a
+   * relayed sign-in after reading it is the holder directing the share, so it is fixed
+   * here and not left to the site. A removal has no holder here, and names this site.
+   * What it means, and which methods are relayed, go behind a ? after the line.
+   */
+  const relayLine = (user: LocalAccount | undefined, offered: Provider[]) => {
+    const names = [...new Set(offered.filter(relayed).map((p) => p.name))];
+
+    if (!names.length || !relayVia) return undefined;
+
+    const site = service.siteOf(user ?? {});
+
+    return {
+      line: `Sign-in relayed by ${relayVia}`,
+      about: `${site} signs you in through ${relayVia}'s apps, not its own. ${relayVia} passes your account id and username to ${site}, and keeps only a log of each relay with your id hashed.`,
+      which: `Relayed: ${names.join(', ')}`,
+    };
+  };
+
   /** The binding cookie that ties a flow to the browser that started it. */
   const flowCookie = (binding: string) =>
     `${cookieName}=${binding}; HttpOnly; SameSite=Lax; Path=${prefix || '/'}; Max-Age=${Math.ceil((options.flowTtlMs ?? 600000) / 1000)}${base.protocol === 'https:' ? '; Secure' : ''}`;
@@ -1150,7 +1199,9 @@ export function createVerily(options: ServerOptions) {
 
           const user = external ? undefined : await local(request);
           const id = kind === 'connect' ? '' : path.split('/').at(-1)!;
+
           const offered = await offer(kind, id, user, url.searchParams.get('provider'));
+          const relayedBy = relayLine(user, offered);
 
           // With one visibility there is nothing for the holder to change it to.
           if (kind === 'visibility' && visibilities(user!).length < 2) throw new Unavailable();
@@ -1218,6 +1269,7 @@ export function createVerily(options: ServerOptions) {
                   `
                 }
                 ${choices}
+                ${relayedBy && html`<details class="fine which"><summary>${relayedBy.line} <span class="ask" aria-label="What this means">?</span></summary><p>${relayedBy.about}</p><p>${relayedBy.which}</p></details>`}
               `,
             ),
           );
@@ -1241,12 +1293,21 @@ export function createVerily(options: ServerOptions) {
         if (path === '/methods') {
           const user = await local(request);
           const offered = permitted(user);
+          const relayedBy = relayLine(user, offered);
           const several = offered.length > 1;
 
           return json({
             siteName: service.siteOf(user),
             verifierName: options.verifierName,
             local: subject(user),
+            // Shown under the list, so whoever starts a relayed sign-in has read who relays it.
+            ...(relayedBy
+              ? {
+                  relayedBy: relayedBy.line,
+                  relayedAbout: relayedBy.about,
+                  relayedWhich: relayedBy.which,
+                }
+              : {}),
             methods: offered.map((p) => ({
               provider: p.id,
               method: providerMethod(p),

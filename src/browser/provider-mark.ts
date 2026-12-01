@@ -1,4 +1,4 @@
-import { markOf, pathAttributes } from '../marks.js';
+import { markOf, pathAttributes, type Mark } from '../marks.js';
 
 const namespace = 'http://www.w3.org/2000/svg';
 
@@ -10,12 +10,15 @@ const namespace = 'http://www.w3.org/2000/svg';
 export function providerMark(provider: string, method?: string): SVGSVGElement | undefined {
   const mark = markOf(provider, method);
 
-  if (!mark) return undefined;
+  return mark && markElement(mark);
+}
 
+/** A mark as an svg element, at the size its class gives it. */
+export function markElement(mark: Mark, className = 'provider'): SVGSVGElement {
   const svg = document.createElementNS(namespace, 'svg');
 
   svg.setAttribute('viewBox', mark.viewBox);
-  svg.setAttribute('class', 'provider');
+  svg.setAttribute('class', className);
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('fill', mark.stroke ? 'none' : 'currentColor');

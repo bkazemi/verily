@@ -29,6 +29,11 @@ export interface Methods {
   verifierName: string;
   local: Subject;
   methods: { provider: string; method: string; name: string; action: string }[];
+  /** Who relays the relayed sign-ins in the list, in the backend's fixed words. */
+  relayedBy?: string;
+  /** What the relay means and which methods it covers, shown behind a ? after the line. */
+  relayedAbout?: string;
+  relayedWhich?: string;
 }
 
 /** One connect flow as the backend reports it, at whichever step it has reached. */
@@ -401,6 +406,25 @@ export function openConnectDialog(
       ),
       list,
     ];
+
+    // Read before a relayed sign-in is started, so starting one directs the share.
+    if (methods.relayedBy) {
+      // A disclosure, so the ? opens by click, tap or keyboard.
+      const line = node('details', '', 'explanation which');
+      const summary = node('summary', `${methods.relayedBy} `);
+      const ask = node('span', '?', 'ask');
+
+      ask.setAttribute('aria-label', 'What this means');
+      summary.append(ask);
+
+      line.append(
+        summary,
+        node('p', methods.relayedAbout ?? ''),
+        node('p', methods.relayedWhich ?? ''),
+      );
+
+      parts.push(line);
+    }
 
     if (group !== undefined && !renew) {
       const back = button('‹ All options');
