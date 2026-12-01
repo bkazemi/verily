@@ -3,6 +3,17 @@
 Changes that matter to people using Verily, newest first. Versions before 0.7.0 are in the
 [git history](https://github.com/bkazemi/verily/commits/v0.6.0).
 
+## [0.11.1] - 2026-12-01
+
+### Added
+
+- **An instance serves a privacy page at `/privacy`,** saying what it reads, keeps and
+  shares. Set `PRIVACY_CONTACT` to an email address to list it on the page.
+
+### Changed
+
+- **An instance deletes relay log entries 90 days after the relay,** like other records.
+
 ## [0.11.0] - 2026-12-01
 
 ### Added
