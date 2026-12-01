@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { Pool, PostgresStorage } from '../src/postgres/index.js';
 import { PostgresStore } from '../src/instance/postgres.js';
 import { VerilyService } from '../src/server/service.js';
-import { alice, fakeProvider } from './helpers.js';
+import type { LocalAccount } from '../src/core/index.js';
+import { alice, bob, fakeProvider } from './helpers.js';
 
 test(
   'real Postgres: rollback, namespace isolation, persistence and concurrent share rotation',
@@ -173,6 +174,91 @@ test(
       assert.equal(await store.get('rate/b'), undefined);
     } finally {
       await pool.query('DELETE FROM verily_instance WHERE namespace LIKE $1', [`${namespace}%`]);
+      await pool.end();
+    }
+  },
+);
+
+test(
+  'real Postgres: one holder is read by local id, without the write lock, and reads cannot write',
+  { skip: !process.env.TEST_DATABASE_URL },
+  async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL }),
+      namespace = `test-${randomUUID()}`,
+      storage = new PostgresStorage(pool, namespace),
+      store = new PostgresStore(pool, namespace);
+
+    const service = new VerilyService({
+      storage,
+      providers: [fakeProvider()],
+      baseUrl: 'https://site.test/api/verily',
+      siteName: 'Site',
+      verifierName: 'Site',
+      profileOrigins: ['https://site.test'],
+    });
+
+    const connect = async (local: LocalAccount) => {
+      const flow = await service.start(local);
+      const state = new URL(flow.authorizationUrl!).searchParams.get('state')!;
+
+      await service.callback(state, flow.binding, 'code');
+
+      return (await service.approve(flow.flowId, flow.binding, local, 'unlisted'))!;
+    };
+
+    try {
+      await Promise.all([storage.migrate(), store.migrate()]);
+
+      const mine = await connect(alice);
+
+      for (let i = 0; i < 3; i++) await connect(bob);
+
+      assert.deepEqual(
+        (await service.mine(alice)).map((e) => e.id),
+        [mine],
+      );
+
+      assert.equal((await service.mine(bob)).length, 3);
+
+      // A read returns while another transaction holds the namespace lock.
+      let release!: () => void;
+      let held!: () => void;
+      const holding = new Promise<void>((resolve) => (held = resolve));
+
+      const writer = storage.transaction(async () => {
+        held();
+        await new Promise<void>((resolve) => (release = resolve));
+      });
+
+      await holding;
+
+      // a read that waits for the lock fails here instead of hanging the run
+      let timer: NodeJS.Timeout | undefined;
+
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('mine waited for the lock')), 2000);
+      });
+
+      try {
+        assert.equal((await Promise.race([service.mine(alice), deadline])).length, 1);
+      } finally {
+        clearTimeout(timer);
+        release();
+        await writer;
+      }
+
+      await assert.rejects(
+        storage.read((tx) => tx.delete('connections', mine)),
+        /read-only transaction/,
+      );
+
+      await assert.rejects(
+        store.read!((tx) => tx.put('a', 1)),
+        /read-only transaction/,
+      );
+    } finally {
+      await pool.query('DELETE FROM verily_records WHERE namespace=$1', [namespace]);
+      await pool.query('DELETE FROM verily_instance WHERE namespace=$1', [namespace]);
       await pool.end();
     }
   },

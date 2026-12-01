@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
-import type { Records, Storage, Transaction } from '../core/index.js';
+import type { Connection, Records, Storage, Transaction } from '../core/index.js';
 
 export { Pool } from 'pg';
 
@@ -27,6 +27,10 @@ export class PostgresStorage implements Storage {
         PRIMARY KEY (namespace, kind, id)
       )`);
 
+      // listConnections filters on this expression, so one holder's records are read alone.
+      await client.query(`CREATE INDEX IF NOT EXISTS verily_records_local
+        ON verily_records (namespace, kind, (value->'local'->>'id'))`);
+
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
@@ -37,13 +41,28 @@ export class PostgresStorage implements Storage {
     }
   }
 
-  async transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+  transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.run(work, true);
+  }
+
+  /** A snapshot needs no lock to be consistent, and Postgres rejects any write in it. */
+  read<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.run(work, false);
+  }
+
+  private async run<T>(work: (tx: Transaction) => Promise<T>, writes: boolean): Promise<T> {
     const client = await this.pool.connect();
 
     try {
-      await client.query('BEGIN');
-      // Serialize installation writes, including callback claims and share rotation across workers.
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [this.namespace]);
+      if (writes) {
+        await client.query('BEGIN');
+
+        // Serialize installation writes, including callback claims and share rotation across workers.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          this.namespace,
+        ]);
+      } else await client.query('BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ');
+
       const result = await work(this.operations(client));
 
       await client.query('COMMIT');
@@ -91,6 +110,15 @@ export class PostgresStorage implements Storage {
         );
 
         return result.rows.map((row) => row.value as Records[K]);
+      },
+      async listConnections(localId) {
+        const result = await client.query(
+          `SELECT value FROM verily_records
+          WHERE namespace=$1 AND kind='connections' AND value->'local'->>'id'=$2`,
+          [namespace, localId],
+        );
+
+        return result.rows.map((row) => row.value as Connection);
       },
     };
   }

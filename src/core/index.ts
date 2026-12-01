@@ -362,11 +362,18 @@ export interface Transaction {
   put<K extends keyof Records>(kind: K, id: string, value: Records[K]): Promise<void>;
   delete(kind: keyof Records, id: string): Promise<void>;
   list<K extends keyof Records>(kind: K): Promise<Records[K][]>;
+  /** The connections whose `local.id` is `localId`, found without reading every record. */
+  listConnections(localId: string): Promise<Connection[]>;
 }
 
 /** Must serialize concurrent transactions and roll back all writes on rejection. */
 export interface Storage {
   transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+  /**
+   * A transaction that writes nothing. It sees one consistent state and need not wait for
+   * `transaction`; a storage without a cheaper way can run it as one.
+   */
+  read<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
 }
 
 /**

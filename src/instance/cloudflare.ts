@@ -69,6 +69,8 @@ export class CloudflareStorage implements Storage {
   }
 
   transaction: Storage['transaction'] = (work) => this.records.transaction(work);
+
+  read: Storage['read'] = (work) => this.records.read(work);
 }
 
 const hour = 3600000;

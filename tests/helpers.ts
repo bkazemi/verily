@@ -47,6 +47,9 @@ export class MemoryStorage implements Storage {
             .filter(([key]) => key.startsWith(`${kind}:`))
             .map(([, value]) => structuredClone(value) as Records[K]);
         },
+        async listConnections(localId) {
+          return (await this.list('connections')).filter((c) => c.local.id === localId);
+        },
       });
 
       this.rows = rows;
@@ -57,6 +60,10 @@ export class MemoryStorage implements Storage {
     this.tail = operation.catch(() => {});
 
     return operation;
+  }
+
+  read<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.transaction(work);
   }
 }
 

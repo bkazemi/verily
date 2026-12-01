@@ -643,12 +643,11 @@ export class VerilyService {
     local: LocalAccount,
     provider: ArtifactProvider,
   ): Promise<string | undefined> {
-    const offers = (await tx.list('connections'))
+    const offers = (await tx.listConnections(local.id))
       .filter(
         (c) =>
           c.revokedAt === undefined &&
           c.retiredAt === undefined &&
-          c.local.id === local.id &&
           c.provider === provider.id &&
           (c.attestations?.external[0].method ?? 'oauth') !== provider.method,
       )
@@ -1496,6 +1495,11 @@ export class VerilyService {
     return delivered;
   }
 
+  /** Work that writes nothing, which need not wait for the transactions that do. */
+  private readOnly<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.options.storage.read((tx) => work(upgraded(tx)));
+  }
+
   /** A storage transaction whose writes are not themselves announced. */
   private unreported<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
     return this.options.storage.transaction((tx) => work(upgraded(tx)));
@@ -1660,12 +1664,11 @@ export class VerilyService {
   private async joins(tx: Transaction, flow: Flow): Promise<Connection | undefined> {
     const provider = this.providerOf(flow);
 
-    return (await tx.list('connections'))
+    return (await tx.listConnections(flow.local!.id))
       .filter(
         (c) =>
           c.revokedAt === undefined &&
           c.retiredAt === undefined &&
-          c.local.id === flow.local!.id &&
           c.provider === provider.id &&
           (c.attestations?.external[0].method ?? 'oauth') !== providerMethod(provider) &&
           sameAccount(c.external, flow.external!) &&
@@ -1852,7 +1855,7 @@ export class VerilyService {
    * one site or one subject, named by what its records already publish. Earliest connected first.
    */
   async listed(subject?: Subject): Promise<Evidence[]> {
-    return this.transaction(async (tx) =>
+    return this.readOnly(async (tx) =>
       (await tx.list('connections'))
         .filter(
           (c) =>
@@ -1873,7 +1876,7 @@ export class VerilyService {
    * its operator, who can read the storage it comes from anyway. Earliest connected first.
    */
   async all(): Promise<Evidence[]> {
-    return this.transaction(async (tx) =>
+    return this.readOnly(async (tx) =>
       (await tx.list('connections'))
         .map((c) => this.evidence(c))
         .sort((a, b) => a.connectedAt - b.connectedAt),
@@ -1881,10 +1884,8 @@ export class VerilyService {
   }
 
   async mine(local: LocalAccount): Promise<Evidence[]> {
-    return this.transaction(async (tx) =>
-      (await tx.list('connections'))
-        .filter((c) => c.local.id === local.id)
-        .map((c) => this.evidence(c)),
+    return this.readOnly(async (tx) =>
+      (await tx.listConnections(local.id)).map((c) => this.evidence(c)),
     );
   }
 
@@ -1916,6 +1917,7 @@ export class VerilyService {
           await tx.put('flows', flow.id, flow);
         }
 
+      // Every record, not listConnections: a record the index missed must still be revoked.
       for (const connection of await tx.list('connections'))
         if (connection.local.id === local.id) await this.revoked(tx, connection);
     });
@@ -1943,12 +1945,8 @@ export class VerilyService {
     provider: string,
     external: ExternalAccount,
   ): Promise<Connection[]> {
-    return (await tx.list('connections')).filter(
-      (c) =>
-        c.revokedAt === undefined &&
-        c.local.id === local.id &&
-        c.provider === provider &&
-        c.external.id === external.id,
+    return (await tx.listConnections(local.id)).filter(
+      (c) => c.revokedAt === undefined && c.provider === provider && c.external.id === external.id,
     );
   }
 
@@ -2026,9 +2024,8 @@ export class VerilyService {
 
       // One preferred account per holder: picking another moves the mark. Only that mark
       // is taken from the others, and what they say of being unused is left alone.
-      for (const other of await tx.list('connections')) {
+      for (const other of await tx.listConnections(local.id)) {
         if (
-          other.local.id !== local.id ||
           other.revokedAt !== undefined ||
           other.mark !== 'preferred' ||
           records.some((record) => record.id === other.id)
@@ -2595,6 +2592,8 @@ function upgraded(tx: Transaction, written?: Set<string>): Transaction {
     },
     delete: (kind, id) => tx.delete(kind, id),
     list: async (kind) => (await tx.list(kind)).map((value) => upgrade(kind, value)!),
+    listConnections: async (localId) =>
+      (await tx.listConnections(localId)).map((value) => upgrade('connections', value)!),
   };
 }
 

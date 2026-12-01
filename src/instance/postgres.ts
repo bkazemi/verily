@@ -45,16 +45,27 @@ export class PostgresStore implements Store {
 
   list: KeyValue['list'] = (prefix) => this.operations(this.pool).list(prefix);
 
-  async transaction<T>(work: (tx: KeyValue) => Promise<T>): Promise<T> {
+  transaction<T>(work: (tx: KeyValue) => Promise<T>): Promise<T> {
+    return this.run(work, true);
+  }
+
+  /** A snapshot needs no lock to be consistent, and Postgres rejects any write in it. */
+  read<T>(work: (tx: KeyValue) => Promise<T>): Promise<T> {
+    return this.run(work, false);
+  }
+
+  private async run<T>(work: (tx: KeyValue) => Promise<T>, writes: boolean): Promise<T> {
     const client = await this.pool.connect();
 
     try {
-      await client.query('BEGIN');
+      if (writes) {
+        await client.query('BEGIN');
 
-      // One transaction at a time for this installation, across every process serving it.
-      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `instance ${this.namespace}`,
-      ]);
+        // One transaction at a time for this installation, across every process serving it.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `instance ${this.namespace}`,
+        ]);
+      } else await client.query('BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ');
 
       const result = await work(this.operations(client));
 
