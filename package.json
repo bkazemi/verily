@@ -1,6 +1,6 @@
 {
   "name": "@bkazemi/verily",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Self-hosted account-to-account verification for Node.js",
   "type": "module",
   "license": "MIT",
