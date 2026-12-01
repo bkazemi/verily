@@ -1054,8 +1054,8 @@ test('the site client carries a holder through the instance and reads the link b
       instance: origin,
       site: 'quiet',
       key: quietKey,
-      fetch: ((url: string, init: { headers: Record<string, string> }) =>
-        mf.dispatchFetch(url, { headers: init.headers })) as unknown as typeof fetch,
+      fetch: ((url: string, init: { method?: string; headers: Record<string, string> }) =>
+        mf.dispatchFetch(url, init)) as unknown as typeof fetch,
     });
 
     const member = browser('192.0.2.70');
@@ -1099,6 +1099,65 @@ test('the site client carries a holder through the instance and reads the link b
     assert.equal(read['u-9']![0]!.external.handle, 'octocat');
     assert.equal(read['u-9']![0]!.siteName, 'Quiet');
     assert.equal(read['u-9']![0]!.local.reference, 'quiet-ABCD');
+
+    /** A revoke as the site's backend sends it, with a token it signed itself. */
+    const revoke = (overrides: Record<string, unknown> = {}, key = quietKey) =>
+      mf.dispatchFetch(`${origin}/site/revoke`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${sign({ site: 'quiet', op: 'revoke', id: 'u-9', exp: now() + 60, ...overrides }, key)}`,
+        },
+      });
+
+    const bad: [string, Record<string, unknown>, string?][] = [
+      ['another key', {}, partnerKey],
+      ['a read token', { op: 'read', ids: ['u-9'] }],
+      ['no revoke mark', { op: undefined }],
+      ['an expired token', { exp: now() - 1 }],
+      ['a token too far ahead', { exp: now() + 400 }],
+      ['an id that is not a string', { id: 9 }],
+      ['an unregistered site', { site: 'nowhere' }],
+    ];
+
+    for (const [name, overrides, key] of bad)
+      assert.equal((await revoke(overrides, key)).status, 404, name);
+
+    // Another site's key reaches only its own prefix, so this subject is untouched.
+    assert.equal((await revoke({ site: 'partner', id: 'quiet:u-9' }, partnerKey)).status, 204);
+    assert.equal((await client.connections(['u-9']))['u-9']![0]!.status, 'verified');
+
+    await client.revokeAll('u-9');
+    assert.equal((await client.connections(['u-9']))['u-9']![0]!.status, 'revoked');
+
+    // A retry, and a user with nothing, change nothing and are answered alike.
+    await client.revokeAll('u-9');
+    await client.revokeAll('u-10');
+    assert.equal((await client.connections(['u-9']))['u-9']!.length, 1);
+
+    // A verification open when the user is deleted makes no record after it, and a handoff
+    // signed before the deletion opens nothing after it.
+    const fresh = async () =>
+      new URL((await member.fetch(client.beginUrl())).headers.get('location')!).searchParams.get(
+        'state',
+      )!;
+
+    const bob = { id: 'u-11', label: 'Bob', reference: 'quiet-BOB' };
+
+    assert.equal(
+      (await member.fetch((await client.authorize(await fresh(), bob)).url)).status,
+      303,
+    );
+
+    const open = await member.signIn('/sessions?kind=connect&provider=github&method=oauth');
+    const late = (await client.authorize(await fresh(), bob)).url;
+
+    await client.revokeAll('u-11');
+
+    const approving = await member.post(`${open}/approve`, 'action=approve&visibility=unlisted');
+
+    assert.match(await approving.text(), /Verification result.*cancelled/s);
+    assert.deepEqual((await client.connections(['u-11']))['u-11'], []);
+    assert.equal((await member.fetch(late)).status, 403);
   } finally {
     await mf.dispose();
   }

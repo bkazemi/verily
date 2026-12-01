@@ -1897,17 +1897,38 @@ export class VerilyService {
   }
 
   async revoke(id: string, local: LocalAccount): Promise<void> {
+    await this.transaction(async (tx) => this.revoked(tx, await this.owned(tx, id, local)));
+  }
+
+  /**
+   * For a deleted local account: ends its open flows and revokes its records in one
+   * transaction, so no flow can make a record once this returns. Records already revoked
+   * are left alone.
+   */
+  async revokeAccount(local: LocalAccount): Promise<void> {
     await this.transaction(async (tx) => {
-      const connection = await this.owned(tx, id, local);
+      for (const flow of await tx.list('flows'))
+        if (
+          flow.local?.id === local.id &&
+          ['pending', 'exchanging', 'approval'].includes(flow.phase)
+        ) {
+          await this.ended(tx, flow, 'cancelled');
+          await tx.put('flows', flow.id, flow);
+        }
 
-      if (connection.revokedAt !== undefined) return;
-
-      connection.revokedAt = this.now();
-      connection.revocationReason = 'local';
-      await tx.put('connections', id, connection);
-      await this.invalidateShare(tx, id);
-      await this.audit(tx, id, 'revoke', 'local');
+      for (const connection of await tx.list('connections'))
+        if (connection.local.id === local.id) await this.revoked(tx, connection);
     });
+  }
+
+  private async revoked(tx: Transaction, connection: Connection) {
+    if (connection.revokedAt !== undefined) return;
+
+    connection.revokedAt = this.now();
+    connection.revocationReason = 'local';
+    await tx.put('connections', connection.id, connection);
+    await this.invalidateShare(tx, connection.id);
+    await this.audit(tx, connection.id, 'revoke', 'local');
   }
 
   /**

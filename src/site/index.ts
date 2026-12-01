@@ -2,9 +2,9 @@ import { withMaxAge, type Evidence, type LocalKind, type Visibility } from '../c
 
 /**
  * For a site that uses a hosted Verily instance instead of running its own. The site's
- * backend does three things, and this is all of them: it vouches to the instance for its
- * signed-in user; it reads its users' connections back; and, if it wants, it checks the
- * result a user returns with. `handler()` serves the endpoints the first of those needs,
+ * backend vouches to the instance for its signed-in user, reads its users' connections
+ * back, revokes a user's records when it deletes them, and, if it wants, checks the result
+ * a user returns with. `handler()` serves the endpoints the first of those needs,
  * so a site mounts it and writes none of them.
  *
  * Nothing here needs Node. It uses Web Crypto and `fetch`, so it runs wherever a backend
@@ -192,6 +192,9 @@ export function createSiteClient(options: SiteClientOptions) {
   /** What was last read for each id sent, while `cacheMs` says it may be reused. */
   const cached = new Map<string, { readAt: number; connections: Evidence[] }>();
 
+  /** Advanced around every revoke, so a read that overlaps one never caches what it read. */
+  let generation = 0;
+
   const client = {
     /**
      * Where to link a signed-in user: to verify an account, or to manage the ones they
@@ -263,6 +266,7 @@ export function createSiteClient(options: SiteClientOptions) {
       const found: Record<string, Evidence[]> = Object.create(null);
       const names = new Map<string, string>();
       const now = Date.now();
+      const begun = generation;
 
       for (const id of new Set(ids)) names.set(id, await sent(id));
 
@@ -302,7 +306,8 @@ export function createSiteClient(options: SiteClientOptions) {
         for (const id of Object.keys(connections)) {
           found[id] = connections[id]!;
 
-          if (options.cacheMs) cached.set(id, { readAt: now, connections: found[id] });
+          if (options.cacheMs && begun === generation)
+            cached.set(id, { readAt: now, connections: found[id] });
         }
       }
 
@@ -310,6 +315,40 @@ export function createSiteClient(options: SiteClientOptions) {
         answer[id] = (found[name] ?? []).map((e) => withMaxAge(e, maxAgeMs, now));
 
       return answer;
+    },
+
+    /**
+     * Revokes every record of one of this site's users, by the id this site vouched for
+     * them with. Call it when deleting the user, before the account is gone, and treat a
+     * failure as you would any other step of the deletion. Records already revoked are left
+     * alone, so a retry is safe. Revoked records are pruned later, as any revoked record is.
+     */
+    async revokeAll(id: string): Promise<void> {
+      const name = await sent(id);
+
+      const token = await sign(options.key, {
+        site: options.site,
+        op: 'revoke',
+        id: name,
+        exp: seconds() + 60,
+      });
+
+      let response: Response;
+
+      generation++;
+
+      // Dropped even when the answer is lost, since the revoke may have landed anyway.
+      try {
+        response = await request(`${instance.origin}/site/revoke`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } finally {
+        generation++;
+        cached.delete(name);
+      }
+
+      if (!response.ok) throw new Error(`The instance answered ${response.status}`);
     },
 
     /**

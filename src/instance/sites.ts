@@ -112,6 +112,13 @@ function secureOrigin(value: string) {
   );
 }
 
+/**
+ * Where a subject whose site revoked it is held, so a handoff signed before the revoke
+ * opens nothing. A day is far past any token's expiry, clock skew included.
+ */
+const gonePrefix = 'site/gone/';
+const goneMs = 86400000;
+
 /** Where a site registered on the instance itself is kept, under its id. */
 const registeredPrefix = 'site/registered/';
 
@@ -322,6 +329,13 @@ export function verified(site: Site, token: string) {
   }
 
   return undefined;
+}
+
+/** Whether a site revoked this subject recently enough that no handoff may open it. */
+async function gone(tx: Pick<Store, 'get'>, local: string, now: number) {
+  const held = await tx.get<{ expiresAt: number }>(`${gonePrefix}${hash(local)}`);
+
+  return !!held && !expired(held, now);
 }
 
 const string = (value: unknown, max = 500): value is string =>
@@ -703,6 +717,8 @@ export class Sites {
 
       if (!state || state.site !== site.id || expired(state, now)) return undefined;
 
+      if (await gone(tx, local.id, now)) return undefined;
+
       await tx.delete(key);
 
       await tx.put<SiteSession>(`site/session/${hash(session)}`, {
@@ -775,7 +791,7 @@ export class Sites {
     const used = `site/state/${hash(`dialog ${site.id} ${txn}`)}`;
 
     const opened = await this.storage.transaction(async (tx) => {
-      if (await tx.get(used)) return false;
+      if ((await tx.get(used)) || (await gone(tx, local.id, now))) return false;
 
       await tx.put<State>(used, { site: site.id, purpose: 'connect', expiresAt: now + handoffMs });
 
@@ -824,6 +840,48 @@ export class Sites {
       return undefined;
 
     return { site, ids: [...new Set(payload.ids as string[])] };
+  }
+
+  /**
+   * Checks a site backend's request to revoke every record of one of its subjects, for a
+   * site deleting that user. Held to the same key and window as a read, but marked as a
+   * revoke, so no read token can revoke. The id is only looked up under the site's prefix.
+   */
+  revoke(token: string): { site: Site; id: string } | undefined {
+    const site = this.sites.get(String(peek(token)?.site ?? ''));
+
+    if (!site) return undefined;
+
+    const payload = verified(site, token)?.payload;
+    const now = Date.now();
+
+    if (
+      !payload ||
+      payload.site !== site.id ||
+      payload.op !== 'revoke' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp * 1000 <= now ||
+      payload.exp * 1000 > now + handoffMs ||
+      !string(payload.id, 400)
+    )
+      return undefined;
+
+    return { site, id: payload.id };
+  }
+
+  /**
+   * For a site deleting a subject: ends every session it holds, and refuses a handoff for
+   * it for a day after, so none opens a flow once the subject's records are revoked.
+   */
+  async forget(local: string): Promise<void> {
+    const now = Date.now();
+
+    await this.storage.transaction(async (tx) => {
+      await tx.put(`${gonePrefix}${hash(local)}`, { expiresAt: now + goneMs });
+
+      for (const [key, session] of await tx.list<SiteSession>('site/session/'))
+        if (session.local.id === local) await tx.delete(key);
+    });
   }
 
   /** This browser's site session, whether or not it has returned yet. */

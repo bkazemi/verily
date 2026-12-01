@@ -29,6 +29,7 @@ export const own = new Set([
   '/handoff/request',
   '/handoff/accept',
   '/site/connections',
+  '/site/revoke',
   '/site/enter',
   '/site/enter.js',
   '/site/session',

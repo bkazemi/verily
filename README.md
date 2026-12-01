@@ -487,9 +487,17 @@ const verily = createSiteClient({
 
 The instance is then sent a stand-in for each id, and for a subject with no `reference`. The same secret and user always give the same stand-in, so nothing is stored. The secret must never change, so keep one for this alone.
 
+**4. Revoke a user's records when you delete them.** Call this in your account deletion, before the account is gone:
+
+```ts
+await verily.revokeAll(user.id);
+```
+
+It revokes every record the user made through your site and cancels any verification they still had open, and the instance prunes the records later as it does any revoked record. A retry is safe. If the instance cannot be reached, handle it as you would any other failed step of your deletion: block it or retry later, but never skip it, or the records stay on the instance until they expire.
+
 A site that would rather write its own endpoints can: `verily.authorize(state, subject)` signs the redirect handoff, `verily.handoff(subject)` the pill's, and `verily.result(token)` checks what a user returns with.
 
-**Moving off someone else's instance.** To [run an instance](#run-an-instance) of your own, register your site with it and change the client's `instance`, `site` and `key`; the code above stays. To embed the backend, replace `verily.connections([id])` with `service.mine(account)`, which returns the same records, and the three steps above with the handler from [Embed the backend in your app](#embed-the-backend-in-your-app). Either way records are not moved, so users verify again.
+**Moving off someone else's instance.** To [run an instance](#run-an-instance) of your own, register your site with it and change the client's `instance`, `site` and `key`; the code above stays. To embed the backend, replace `verily.connections([id])` with `service.mine(account)`, which returns the same records, `verily.revokeAll(id)` with `service.revoke(record, account)` on each of them, and the first three steps above with the handler from [Embed the backend in your app](#embed-the-backend-in-your-app). Either way records are not moved, so users verify again.
 
 ## Sign-in through an instance
 

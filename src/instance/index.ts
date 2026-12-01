@@ -513,6 +513,10 @@ class Server {
       return signed ? this.relays.token(request, signed) : unavailable(403);
     }
 
+    // A site's backend revoking a deleted user's records. It sends no Origin.
+    if (request.method === 'POST' && url.pathname === '/site/revoke')
+      return this.revokeAll(request, address);
+
     // The connect dialog on a site's own page, which counts its requests once it knows
     // whose they are.
     if (request.headers.has('authorization') && dialogPath(url.pathname))
@@ -879,6 +883,36 @@ class Server {
     return new Response(JSON.stringify({ connections }), {
       headers: { ...safeHeaders, 'Content-Type': 'application/json' },
     });
+  }
+
+  /**
+   * A site's backend revoking every record of one of its subjects, before it deletes that
+   * user, and ending whatever that user had open so nothing makes a record after. Counted
+   * as a read is. A retry changes nothing, and a subject with nothing is answered alike.
+   */
+  private async revokeAll(request: Request, address: string | null): Promise<Response> {
+    const asked = this.sites.revoke(
+      request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1] ?? '',
+    );
+
+    if (
+      !(await allow(this.store, [
+        asked
+          ? { key: `read/${asked.site.id}`, limit: this.sites.limit(asked.site.id) ?? limits.read }
+          : { key: client(address), limit: limits.client },
+      ]))
+    )
+      return respond('Too many requests', html`<p>Try again later.</p>`, 429, 'single');
+
+    if (!asked) return unavailable();
+
+    const local = { id: `${asked.site.id}:${asked.id}` } as LocalAccount;
+
+    // Sessions first, so no new flow starts, then the open flows and the records together.
+    await this.sites.forget(local.id);
+    await this.app.service.revokeAccount(local);
+
+    return new Response(null, { status: 204, headers: safeHeaders });
   }
 
   /** This installation's own signing key, made the first time a record is signed. */

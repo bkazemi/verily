@@ -188,6 +188,88 @@ test('a site client reads connections in batches, with a token marked as a read'
   await assert.rejects(refused.connections(['u-1']), /answered 404/);
 });
 
+test('a site client revokes one user by stand-in, and drops what it cached for them', async () => {
+  const secret = 's'.repeat(32);
+  const calls: { url: string; method?: string; payload: Record<string, unknown> }[] = [];
+  let status = 204;
+  let hold: Promise<void> | undefined;
+
+  const client = createSiteClient({
+    instance,
+    site: 'partner',
+    key,
+    idSecret: secret,
+    cacheMs: 60000,
+    fetch: (async (url: string, init: { method?: string; headers: Record<string, string> }) => {
+      const payload = opened(init.headers.Authorization!.replace(/^Bearer /, ''));
+
+      calls.push({ url, method: init.method, payload });
+
+      if (payload.op === 'read') {
+        await hold;
+
+        return Response.json({
+          connections: Object.fromEntries((payload.ids as string[]).map((id) => [id, []])),
+        });
+      }
+
+      if (!status) throw new Error('lost');
+
+      return new Response(null, { status });
+    }) as unknown as typeof fetch,
+  });
+
+  await client.connections(['u-1']);
+  await client.connections(['u-1']);
+  assert.equal(calls.length, 1);
+
+  await client.revokeAll('u-1');
+
+  const revoke = calls[1]!;
+
+  assert.equal(revoke.url, `${instance}/site/revoke`);
+  assert.equal(revoke.method, 'POST');
+  assert.equal(revoke.payload.site, 'partner');
+  assert.equal(revoke.payload.op, 'revoke');
+  assert.equal(revoke.payload.id, await pseudonym(secret, 'u-1'));
+  assert.ok((revoke.payload.exp as number) <= now() + 300);
+
+  // The next read goes to the instance, not the cache.
+  await client.connections(['u-1']);
+  assert.equal(calls.length, 3);
+
+  status = 503;
+  await assert.rejects(client.revokeAll('u-1'), /answered 503/);
+
+  // A lost answer drops the cache too: the revoke may have landed.
+  await client.connections(['u-1']);
+  status = 0;
+  await assert.rejects(client.revokeAll('u-1'), /lost/);
+  await client.connections(['u-1']);
+  assert.equal(calls.filter((call) => call.payload.op === 'read').length, 4);
+
+  // A read answered after a revoke it overlapped does not put its answer back in the cache.
+  status = 204;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+
+  hold = held;
+
+  const slow = client.connections(['u-2']);
+
+  await client.revokeAll('u-2');
+  release();
+  await slow;
+  hold = undefined;
+  await client.connections(['u-2']);
+
+  assert.equal(
+    calls.filter((call) => call.payload.op === 'read' && (call.payload.ids as string[]).length)
+      .length,
+    6,
+  );
+});
+
 test('a site client accepts only a result the instance signed for it, still in date', async () => {
   const client = createSiteClient({ instance, site: 'partner', key });
 
