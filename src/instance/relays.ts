@@ -45,6 +45,14 @@ interface Code {
 const string = (value: unknown, max = 500): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max;
 
+/** An account a site names for its holder to sign in as: only ever a hint to the provider. */
+const accountHint = (value: unknown) =>
+  typeof value === 'object' &&
+  value !== null &&
+  string((value as ExternalAccount).id) &&
+  string((value as ExternalAccount).handle) &&
+  string((value as ExternalAccount).profileUrl, 2000);
+
 const same = (a: string, b: string) => timingSafeEqual(Buffer.from(hash(a)), Buffer.from(hash(b)));
 
 /** A URL on the site's own origin, which the relay may send a holder or a code to. */
@@ -123,7 +131,8 @@ export class Relays {
       !string(payload.subject, 100) ||
       !string(payload.state) ||
       !string(payload.challenge, 200) ||
-      !onSite(site, payload.redirect_uri)
+      !onSite(site, payload.redirect_uri) ||
+      (payload.account !== undefined && !accountHint(payload.account))
     )
       return undefined;
 
@@ -134,6 +143,7 @@ export class Relays {
       state: payload.state,
       challenge: payload.challenge,
       redirectUri: payload.redirect_uri,
+      ...(payload.account !== undefined ? { account: payload.account as ExternalAccount } : {}),
     };
   }
 
@@ -171,6 +181,7 @@ export class Relays {
       state,
       challenge: hash(verifier),
       redirectUri: `${this.origin}/callback`,
+      ...(asked.account ? { account: asked.account } : {}),
     });
 
     const response = respond(

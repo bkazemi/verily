@@ -126,8 +126,8 @@ export function fakeProvider(): RedirectProvider & { calls: number; externalId: 
     name: 'GitHub',
     calls: 0,
     externalId: '42',
-    authorizationUrl({ state, challenge, redirectUri }) {
-      return `https://provider.test/authorize?${new URLSearchParams({ state, challenge, redirect_uri: redirectUri })}`;
+    authorizationUrl({ state, challenge, redirectUri, account }) {
+      return `https://provider.test/authorize?${new URLSearchParams({ state, challenge, redirect_uri: redirectUri, ...(account ? { login: account.handle } : {}) })}`;
     },
     async authenticate() {
       this.calls++;

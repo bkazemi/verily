@@ -28,7 +28,7 @@ export function relayProvider(options: {
     name: options.provider.name,
     method: 'oauth',
     relay: instance,
-    authorizationUrl({ state, challenge, redirectUri, local }) {
+    authorizationUrl({ state, challenge, redirectUri, local, account }) {
       // The instance logs which subject each relay was for.
       if (!local) throw new Error('A relay needs the local account');
 
@@ -45,6 +45,8 @@ export function relayProvider(options: {
           state,
           challenge,
           redirect_uri: redirectUri,
+          // the account on record, so a renewal signs in as it instead of picking one
+          ...(account ? { account } : {}),
           exp: Math.floor(Date.now() / 1000) + 240,
         }),
       );

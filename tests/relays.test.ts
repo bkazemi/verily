@@ -274,3 +274,28 @@ test('upkeep drops relay log entries past 90 days and keeps the rest', async () 
     ['relay/log/new'],
   );
 });
+
+test('a relay passes the account on record to the provider, and only one the site signed', async () => {
+  const r = setup();
+  const account = { id: '42', handle: 'known-alice', profileUrl: 'https://github.com/known-alice' };
+
+  const asked = r.relay.authorizationUrl({
+    state: 's',
+    challenge: 'c',
+    redirectUri,
+    local: alice,
+    account,
+  });
+
+  const page = await r.browser().send(asked);
+  const onward = new URL(page.headers.get('refresh')!.replace(/^0; url=/, ''));
+
+  assert.equal(onward.searchParams.get('login'), 'known-alice');
+
+  // a malformed account is refused, not passed along
+  const url = new URL(asked);
+  const payload = open(key, url.searchParams.get('token')!)!;
+
+  url.searchParams.set('token', sign(key, { ...payload, account: { handle: 7 } }));
+  assert.equal((await r.browser().send(url.href)).status, 404);
+});
