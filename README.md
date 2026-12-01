@@ -25,7 +25,7 @@ It doesn't sign anyone into your site, and it doesn't establish legal identity.
 - **Start here:** [How it works](#how-it-works) · [Ways to use it](#ways-to-use-it)
 - **Embedding the backend:** [Install](#install) · [Embed the backend in your app](#embed-the-backend-in-your-app) · [Show the badge](#show-the-badge) · [Proof methods](#proof-methods) · [Operations](#operations)
 - **Running an instance:** [Run an instance](#run-an-instance) · [A badge on a static site](#a-badge-on-a-static-site)
-- **Using someone else's instance:** [Using a hosted instance](#using-a-hosted-instance)
+- **Using someone else's instance:** [Using a hosted instance](#using-a-hosted-instance) · [Sign-in through an instance](#sign-in-through-an-instance)
 - **Reference:** [Serving other sites](#serving-other-sites) · [Signed records](#signed-records) · [What DNS says of the verifier](#what-dns-says-of-the-verifier) · [Development](#development) · [License](#license)
 
 ## How it works
@@ -491,6 +491,29 @@ A site that would rather write its own endpoints can: `verily.authorize(state, s
 
 **Moving off someone else's instance.** To [run an instance](#run-an-instance) of your own, register your site with it and change the client's `instance`, `site` and `key`; the code above stays. To embed the backend, replace `verily.connections([id])` with `service.mine(account)`, which returns the same records, and the three steps above with the handler from [Embed the backend in your app](#embed-the-backend-in-your-app). Either way records are not moved, so users verify again.
 
+## Sign-in through an instance
+
+An embedded backend can borrow an instance's GitHub and Discord apps instead of registering its own. Register the site with the instance as under [Using a hosted instance](#using-a-hosted-instance), then list a `relayProvider` for each sign-in to borrow:
+
+```ts
+import { relayProvider } from '@bkazemi/verily';
+
+providers: [
+  relayProvider({
+    instance: 'https://verily.example.com',
+    site: 'your-site-id',
+    key: process.env.VERILY_SITE_KEY,
+    provider: { id: 'discord', name: 'Discord' },
+  }),
+],
+```
+
+The holder signs in on the instance, which hands the account's id, username and profile URL back to your backend and keeps only a log of each relay, with the account's id hashed. Your backend keeps the record and stays its verifier. The record's evidence shows a forward arrow after the sign-in, which opens to name the instance.
+
+Every page that offers a relayed sign-in shows a fixed line under its methods, "Sign-in relayed by verily.example.com", with a `?` that explains what is shared and with whom. The local account's id never reaches the instance: each request carries an HMAC of it under the site key.
+
+All relayed providers must name the same instance, and the backend throws at startup if they don't. The instance relays any sign-in the site is allowed, YouTube only once the owner approves the site for it, and refuses a request its site key did not sign.
+
 ## Serving other sites
 
 One backend can serve sites that don't run Verily themselves, so none of them registers anything with a sign-in provider. An instance does this already, from its `SITES` setting. This section is for an embedded backend that does it itself. A subject from such a site names it in `LocalAccount.siteName`, and every page, proof line and record describing that subject uses the name in place of the `siteName` option. The backend stays the verifier.
@@ -651,6 +674,7 @@ The full example also needs Postgres and a GitHub OAuth app, a Discord applicati
 npm run build
 docker compose up -d --wait
 # add credentials for at least one sign-in, and a long EXAMPLE_PASSWORD
+# or borrow an instance's sign-in with the RELAY_* settings
 cp example/.env.example .env
 node --env-file=.env --import tsx example/server.ts
 ```

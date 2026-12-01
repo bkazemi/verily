@@ -3,6 +3,18 @@
 Changes that matter to people using Verily, newest first. Versions before 0.7.0 are in the
 [git history](https://github.com/bkazemi/verily/commits/v0.6.0).
 
+## [0.11.0] - 2026-12-01
+
+### Added
+
+- **`relayProvider` signs in through another Verily instance's sign-in app,**
+  so an embedded backend needs no OAuth app of its own. Register the site with the
+  instance and pass its id and key. Each record made this way has `Attestation.relay`
+  set to the instance's origin, and its evidence shows a forward arrow that opens to
+  name it. See [Sign-in through an instance](README.md#sign-in-through-an-instance).
+- **An instance relays sign-ins for its registered sites** at `/relay/authorize` and
+  `/relay/token`, and logs each relay with the account's id hashed.
+
 ## [0.10.0] - 2026-11-06
 
 ### Added

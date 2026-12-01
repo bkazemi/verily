@@ -29,7 +29,7 @@ export function relayProvider(options: {
     method: 'oauth',
     relay: instance,
     authorizationUrl({ state, challenge, redirectUri, local }) {
-      // The instance looks up this account's consent before handing anybody's account over.
+      // The instance logs which subject each relay was for.
       if (!local) throw new Error('A relay needs the local account');
 
       const url = new URL('/relay/authorize', instance);
