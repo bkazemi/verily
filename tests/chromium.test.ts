@@ -161,7 +161,13 @@ test(
     const proxy = createHttpServer().on('connect', (request, client, head) => {
       const target = ports[request.url!.split(':')[0]!];
 
-      if (!target) return client.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      // Chromium's background calls to Google are refused here and it may reset them
+      // mid-reply, so the socket needs a handler before the refusal too.
+      if (!target) {
+        client.on('error', () => client.destroy());
+
+        return client.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      }
 
       const upstream = connect(target, '127.0.0.1', () => {
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
