@@ -3,6 +3,16 @@
 Changes that matter to people using Verily, newest first. Versions before 0.7.0 are in the
 [git history](https://github.com/bkazemi/verily/commits/v0.6.0).
 
+## [0.11.2] - 2026-12-01
+
+### Fixed
+
+- **Renewing an email connection mails the address on record,** instead of asking the
+  holder to type it again.
+- **A relayed renewal asks the provider for the account on record,** as a direct one
+  does, so GitHub signs in as that account instead of offering a choice. Update the
+  instance and the site for this to take effect.
+
 ## [0.11.1] - 2026-12-01
 
 ### Added
