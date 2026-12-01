@@ -57,6 +57,8 @@ export interface InstanceEnv {
   [key: `SITE_${string}_KEY`]: string | undefined;
   /** `open` lets anyone register a site at `/register`. Off unless set. */
   REGISTRATION?: string;
+  /** The operator's email address, shown on `/privacy`. */
+  PRIVACY_CONTACT?: string;
 }
 
 /** The configured count of mailed messages a day, if it is a count at all. */
@@ -142,5 +144,6 @@ export function fromEnv(env: InstanceEnv): Omit<InstanceOptions, 'store'> {
     signingKey: env.SIGNING === 'off' ? false : env.SIGNING_KEY || undefined,
     mailPerDay: dailyMail(env.EMAIL_DAILY_LIMIT),
     registration: env.REGISTRATION === 'open' ? 'open' : 'off',
+    ...(env.PRIVACY_CONTACT ? { privacyContact: env.PRIVACY_CONTACT } : {}),
   };
 }

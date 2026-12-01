@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { isRedirectProvider, type ExternalAccount, type Provider } from '../core/index.js';
 import { html } from '../server/html.js';
 import { hash, secret } from '../server/service.js';
+import { retentionMs } from './privacy.js';
 import { readCookie, respond, safeHeaders, see, setCookie, unavailable } from './page.js';
 import { handoffMs, peek, verified, type Site, type Sites } from './sites.js';
 import type { Store } from './store.js';
@@ -258,7 +259,6 @@ export class Relays {
 
       // What Discord may ask proof of: which site got whose account, and when, on the
       // site's signed word that its holder started the relay. The instance did not see it.
-      // shortcut: kept forever; prune by age once the log grows large.
       await tx.put(`relay/log/${now}-${hash(issued).slice(0, 8)}`, {
         site: site.id,
         provider: provider.id,
@@ -272,13 +272,16 @@ export class Relays {
     return back(txn.redirectUri, { code: issued, state: txn.state }, [cleared]);
   }
 
-  /** Drops transactions and codes nobody came back for. */
+  /** Drops transactions and codes nobody came back for, and log entries past retention. */
   async prune(): Promise<void> {
     const now = Date.now();
 
     for (const prefix of ['relay/txn/', 'relay/code/'])
       for (const [key, held] of await this.store.list<{ expiresAt: number }>(prefix))
         if (held.expiresAt <= now) await this.store.transaction((tx) => tx.delete(key));
+
+    for (const [key, entry] of await this.store.list<{ at: number }>('relay/log/'))
+      if (entry.at + retentionMs <= now) await this.store.transaction((tx) => tx.delete(key));
   }
 
   /**

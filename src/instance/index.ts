@@ -26,6 +26,7 @@ import { OwnerSites } from './owner-sites.js';
 import { Relays } from './relays.js';
 import type { DnsOptions } from '../server/domain.js';
 import { own } from './routes.js';
+import { privacyPage, retentionMs } from './privacy.js';
 import { respond, safeHeaders, see, unavailable } from './page.js';
 
 export { fromEnv, type InstanceEnv } from './env.js';
@@ -65,6 +66,8 @@ export interface InstanceOptions {
    * its domain's DNS shows the requester controls it. `off` by default.
    */
   registration?: Registration;
+  /** The operator's email address on the `/privacy` page. */
+  privacyContact?: string;
   /** Replaces how DNS is read, for a host behind an egress proxy, or for tests. */
   dns?: DnsOptions;
   /** How often each published proof is re-read. Six hours by default. */
@@ -415,7 +418,7 @@ class Server {
    * the rate limit a provider gives an unauthenticated caller.
    */
   async upkeep(): Promise<void> {
-    await this.app.service.prune();
+    await this.app.service.prune(retentionMs);
     await this.app.service.recheck(this.options.recheckBudget ?? 10);
     await this.auth.prune();
     await this.relays.prune();
@@ -608,6 +611,9 @@ class Server {
 
     if (request.method === 'GET' && url.pathname === '/site/connections')
       return this.read(request, address);
+
+    if (request.method === 'GET' && url.pathname === '/privacy')
+      return privacyPage(this.origin, this.options.privacyContact);
 
     if (request.method === 'GET' && url.pathname === '/relay/authorize')
       return this.relays.authorize(url);

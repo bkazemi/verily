@@ -34,5 +34,6 @@ export const own = new Set([
   '/site/session',
   '/relay/authorize',
   '/relay/token',
+  '/privacy',
   '/.well-known/verily-keys.json',
 ]);

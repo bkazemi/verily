@@ -260,3 +260,17 @@ test('forged requests do not spend the site allowance', async () => {
   await r.browser().start();
   assert.notEqual(await r.f.store.get('rate/site/partner'), undefined);
 });
+
+test('upkeep drops relay log entries past 90 days and keeps the rest', async () => {
+  const r = setup();
+  const day = 86400000;
+
+  await r.f.store.put('relay/log/old', { at: Date.now() - 91 * day });
+  await r.f.store.put('relay/log/new', { at: Date.now() - 89 * day });
+  await r.f.instance.upkeep();
+
+  assert.deepEqual(
+    (await r.f.store.list('relay/log/')).map(([key]) => key),
+    ['relay/log/new'],
+  );
+});
