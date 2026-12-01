@@ -249,6 +249,23 @@ test('a mailbox renews and removes its own link, and no other mailbox can', asyn
   assert.equal((await f.service.read(id)).status, 'revoked');
 });
 
+test('a renewal the holder asked for mails the address on the record without asking for it', async () => {
+  const f = fixture();
+  const id = await f.connect();
+  const sent = f.outbox.length;
+  const renewal = await f.service.start(alice, id, 'renew', {}, undefined, true);
+
+  assert.equal(f.outbox.length, sent + 1);
+  assert.equal(f.outbox.at(-1)!.to, 'alice@example.test');
+
+  await f.service.submit(renewal.flowId, renewal.binding, codeIn(f.outbox.at(-1)!));
+  assert.equal((await f.service.flow(renewal.flowId, renewal.binding)).phase, 'complete');
+
+  // Unattended, nothing goes out until the holder names the address.
+  await f.service.start(alice, id, 'renew');
+  assert.equal(f.outbox.length, sent + 1);
+});
+
 test('a mailed code starts with nothing to publish or visit, and a sign-in takes no code', async () => {
   const f = fixture([fakeProvider()]);
   const flow = await f.service.start(alice, undefined, 'connect', { provider: 'email' });

@@ -604,9 +604,13 @@ export class VerilyService {
     if (artifact && flow.suggested && attended)
       await this.offered(flow.id, binding, artifact, flow.expect!, flow.suggested);
 
+    // Renewing or changing visibility already knows the address, so mail it right away.
+    if (isCodeProvider(provider) && account && attended)
+      await this.answer(flow.id, binding, provider, account.id);
+
     // A redirect provider hands the holder to its own site; an artifact provider tells
     // them what to publish and waits for them to say where they put it; a code provider
-    // has nothing to say until the holder names the address to send to.
+    // waits for the holder to name the address to send to, unless it was sent above.
     return artifact
       ? {
           flowId: flow.id,
