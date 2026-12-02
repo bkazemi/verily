@@ -340,14 +340,14 @@ test('renewal extends the same record, so published embeds and evidence urls sur
   await assert.rejects(f.service.start(alice, id, 'renew'));
 });
 
-test('published evidence lists only current public connections, never unlisted or dead ones', async () => {
+test('the public listing shows what a badge would, never unlisted or revoked records', async () => {
   const f = fixture(),
     unlisted = await f.connect(),
     shown = await f.connect('public'),
     dropped = await f.connect('public');
 
   assert.deepEqual(
-    (await f.service.published()).map((e) => e.id).sort(),
+    (await f.service.listed()).map((e) => e.id).sort(),
     [shown.id, dropped.id].sort(),
   );
 
@@ -355,16 +355,20 @@ test('published evidence lists only current public connections, never unlisted o
   await f.service.revoke(dropped.id, alice);
 
   assert.deepEqual(
-    (await f.service.published()).map((e) => e.id),
+    (await f.service.listed()).map((e) => e.id),
     [shown.id],
   );
 
   // Unlisted records must not appear in any directory listing.
-  assert.ok(!(await f.service.published()).some((e) => e.id === unlisted.id));
+  assert.ok(!(await f.service.listed()).some((e) => e.id === unlisted.id));
 
-  // Expiry removes it too: the listing is current connections, not history.
+  // An expired record stays, so a badge can mark it as expired rather than drop it.
   f.advance(2000);
-  assert.deepEqual(await f.service.published(), []);
+
+  assert.deepEqual(
+    (await f.service.listed()).map((e) => [e.id, e.status]),
+    [[shown.id, 'expired']],
+  );
 });
 
 test('each side records how it was attested, and only re-establishing a side reconfirms it', async () => {
@@ -607,13 +611,21 @@ test('a proof that stops resolving ages out of verified and returns when it does
 
   f.advance(4000);
   assert.equal((await f.service.read(f.id)).status, 'unconfirmed');
-  assert.deepEqual(await f.service.published(), []);
+
+  assert.deepEqual(
+    (await f.service.listed()).map((e) => e.status),
+    ['unconfirmed'],
+  );
 
   // Nothing was revoked, so republishing the proof restores the connection.
   f.provider.artifacts.set(f.url, (await f.service.read(f.id)).attestations!.external[0].expect!);
   assert.equal(await f.service.recheck(), 1);
   assert.equal((await f.service.read(f.id)).status, 'verified');
-  assert.equal((await f.service.published()).length, 1);
+
+  assert.deepEqual(
+    (await f.service.listed()).map((e) => e.status),
+    ['verified'],
+  );
 });
 
 test('a sign-in never goes stale, and a revoked or expired proof is not read again', async () => {
@@ -670,7 +682,11 @@ test('a proof read and found missing is unconfirmed at once, and verified when i
   f.advance(1000);
   assert.equal(await f.service.recheck(), 0);
   assert.equal((await f.service.read(f.id)).status, 'unconfirmed');
-  assert.deepEqual(await f.service.published(), []);
+
+  assert.deepEqual(
+    (await f.service.listed()).map((e) => e.status),
+    ['unconfirmed'],
+  );
 
   // It is read again after a quarter of the usual wait, not on every run.
   f.provider.verify = verify;
@@ -956,7 +972,7 @@ test('a proof this backend holds never goes stale, however long nobody asks', as
   // Far past any freshness bound: a document that cannot go missing cannot go unread.
   f.advance(500000);
   assert.equal((await f.service.read(f.id)).status, 'verified');
-  assert.equal((await f.service.published()).length, 1);
+  assert.equal((await f.service.listed()).length, 1);
 });
 
 test('a withdrawn identity revokes the connection rather than ageing it out', async () => {
@@ -984,7 +1000,7 @@ test('a withdrawn identity revokes the connection rather than ageing it out', as
 
   assert.equal(evidence.status, 'revoked');
   assert.equal(evidence.revokedAt, 1003000);
-  assert.deepEqual(await f.service.published(), []);
+  assert.deepEqual(await f.service.listed(), []);
 
   // Already revoked, so there is nothing left to ask about.
   const before = f.provider.calls;
@@ -1007,7 +1023,11 @@ test('a method with nowhere to ask about withdrawal does not pretend to look', a
   f.advance(500000);
 
   assert.equal(await f.service.recheck(), 0);
-  assert.equal((await f.service.published()).length, 1);
+
+  assert.deepEqual(
+    (await f.service.listed()).map((e) => e.status),
+    ['verified'],
+  );
 });
 
 test('a record keeps when it was first connected, which a renewal never moves', async () => {
@@ -1098,7 +1118,7 @@ test('the operator reads every record, public and unlisted, in the order they we
 
   // Nothing public carries the unlisted one.
   assert.deepEqual(
-    (await f.service.published()).map((e) => e.id),
+    (await f.service.listed()).map((e) => e.id),
     [open],
   );
 });

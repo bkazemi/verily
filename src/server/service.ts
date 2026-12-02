@@ -1840,19 +1840,11 @@ export class VerilyService {
   }
 
   /**
-   * Every connection this site has published. Public evidence is already world-readable
-   * one id at a time; listing it lets an embed follow the current connections instead of
-   * hardcoding an id that dies whenever one is revoked and replaced. Unlisted records are
-   * never included: they must not appear in any directory listing.
-   */
-  async published(subject?: Subject): Promise<Evidence[]> {
-    return (await this.listed(subject)).filter((e) => e.status === 'verified');
-  }
-
-  /**
-   * Every public record a badge could show, for the page a person reads: one that has lapsed
-   * or been retired is there to be marked, and one removed is not. `subject` narrows it to
-   * one site or one subject, named by what its records already publish. Earliest connected first.
+   * Every public record a badge could show: one that has lapsed or been retired is there to
+   * be marked, and one removed is not. It serves the `/published` page and the list an embed
+   * follows, so an embed shows what the page shows. Unlisted records are never included:
+   * they must not appear in any directory listing. `subject` narrows it to one site or one
+   * subject, named by what its records already publish. Earliest connected first.
    */
   async listed(subject?: Subject): Promise<Evidence[]> {
     return this.readOnly(async (tx) =>

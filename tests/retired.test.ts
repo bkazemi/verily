@@ -171,7 +171,7 @@ test('a mark is set on every record of the account, and each change is recorded'
 
   // Still verified and still listed: only where it is shown changes.
   assert.equal((await f.service.read(f.verified)).status, 'verified');
-  assert.equal((await f.service.published()).length, 1);
+  assert.ok((await f.service.listed()).some((e) => e.id === f.verified && e.status === 'verified'));
 
   await f.service.mark(f.lapsed, alice, 'current');
   assert.deepEqual(await marks(), [undefined, undefined]);
@@ -223,10 +223,14 @@ test('retiring an account retires each record on its own last proof and revokes 
   assert.equal(lastProved(verified), 1000000 + 20 * day);
   assert.ok(!('mark' in (await f.stored(f.verified))));
 
-  // A retired record never reads as verified, however long passes, and is not listed as such.
+  // A retired record never reads as verified, however long passes, and is listed as retired.
   f.advance(400 * day);
   assert.equal((await f.service.read(f.verified)).status, 'retired');
-  assert.deepEqual(await f.service.published(), []);
+
+  assert.deepEqual(
+    (await f.service.listed()).map((e) => e.status),
+    ['retired', 'retired'],
+  );
 
   // Asking twice changes nothing the second time, and there is nothing left to mark.
   await f.service.mark(f.lapsed, alice, 'retired');

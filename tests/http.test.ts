@@ -360,6 +360,22 @@ test('the public listing is a page where one is asked for, showing the accounts 
   assert.equal((await (await f.request('/published')).json()).length, 2);
   assert.equal(twice.match(/<dt>Approved<\/dt>/g)!.length, 1);
 
+  // A retired account stays on the list an embed reads, as it stays on the page.
+  await f.request(`/connections/${id}/mark`, {
+    method: 'POST',
+    headers: {
+      origin: 'https://site.test',
+      cookie: 'local=alice',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ as: 'retired' }),
+  });
+
+  assert.deepEqual(
+    (await (await f.request('/published')).json()).map((e: { status: string }) => e.status),
+    ['retired', 'retired'],
+  );
+
   // A removed record leaves the page as it leaves the list: a badge would not show it either.
   for (const e of await f.app.service.mine(alice)) await f.app.service.revoke(e.id, alice);
 

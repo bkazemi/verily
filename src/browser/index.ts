@@ -609,7 +609,7 @@ export function init({ backendUrl, handoffUrl }: { backendUrl: string; handoffUr
         throw error;
       }
     },
-    /** The site's current public connections, so an embed need not hardcode ids. */
+    /** The site's public connections a badge could show, so an embed need not hardcode ids. */
     async listPublished(): Promise<Evidence[]> {
       const data = await request('/published');
 

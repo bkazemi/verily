@@ -1568,6 +1568,7 @@ export function createVerily(options: ServerOptions) {
           const site = url.searchParams.get('site');
           const reference = url.searchParams.get('reference') ?? undefined;
           const subject = site === null ? undefined : { site, reference };
+          const listed = await service.listed(subject);
 
           // A page only where one is asked for by name. An embed published before `Accept`
           // was sent asks for nothing, and must go on getting the list.
@@ -1575,9 +1576,9 @@ export function createVerily(options: ServerOptions) {
             url.searchParams.get('format') !== 'json' &&
             /\btext\/html\b/i.test(request.headers.get('accept') ?? '')
           )
-            return pageResponse(publishedPage(await service.listed(subject), prefix));
+            return pageResponse(publishedPage(listed, prefix));
 
-          const response = json(await service.published(subject));
+          const response = json(listed);
 
           response.headers.set('Access-Control-Allow-Origin', '*');
 
