@@ -1840,6 +1840,14 @@ export class VerilyService {
   }
 
   /**
+   * Keeps the verified-only listing for existing callers; embeds use listed().
+   * TODO: Deprecate in favor of listed(), then remove in a breaking release.
+   */
+  async published(subject?: Subject): Promise<Evidence[]> {
+    return (await this.listed(subject)).filter((e) => e.status === 'verified');
+  }
+
+  /**
    * Every public record a badge could show: one that has lapsed or been retired is there to
    * be marked, and one removed is not. It serves the `/published` page and the list an embed
    * follows, so an embed shows what the page shows. Unlisted records are never included:

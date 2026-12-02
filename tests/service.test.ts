@@ -362,6 +362,11 @@ test('the public listing shows what a badge would, never unlisted or revoked rec
   // Unlisted records must not appear in any directory listing.
   assert.ok(!(await f.service.listed()).some((e) => e.id === unlisted.id));
 
+  assert.deepEqual(
+    (await f.service.published()).map((e) => e.id),
+    [shown.id],
+  );
+
   // An expired record stays, so a badge can mark it as expired rather than drop it.
   f.advance(2000);
 
@@ -369,6 +374,7 @@ test('the public listing shows what a badge would, never unlisted or revoked rec
     (await f.service.listed()).map((e) => [e.id, e.status]),
     [[shown.id, 'expired']],
   );
+  assert.deepEqual(await f.service.published(), []);
 });
 
 test('each side records how it was attested, and only re-establishing a side reconfirms it', async () => {
