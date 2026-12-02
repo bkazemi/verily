@@ -374,6 +374,7 @@ test('the public listing shows what a badge would, never unlisted or revoked rec
     (await f.service.listed()).map((e) => [e.id, e.status]),
     [[shown.id, 'expired']],
   );
+
   assert.deepEqual(await f.service.published(), []);
 });
 
