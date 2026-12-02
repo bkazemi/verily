@@ -364,6 +364,8 @@ export interface Transaction {
   list<K extends keyof Records>(kind: K): Promise<Records[K][]>;
   /** The connections whose `local.id` is `localId`, found without reading every record. */
   listConnections(localId: string): Promise<Connection[]>;
+  /** The share whose `tokenHash` is this, found without reading every share. */
+  findShare(tokenHash: string): Promise<Share | undefined>;
 }
 
 /** Must serialize concurrent transactions and roll back all writes on rejection. */

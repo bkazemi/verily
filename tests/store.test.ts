@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Connection } from '../src/core/index.js';
+import type { Connection, Share } from '../src/core/index.js';
 import { recordStorage } from '../src/instance/store.js';
 import { MemoryStore } from './helpers.js';
 
@@ -52,4 +52,28 @@ test('a store written before the second key gets its keys on first use', async (
   assert.deepEqual(ids(await storage.read((tx) => tx.listConnections('alice'))), ['old']);
   assert.deepEqual(ids(await storage.read((tx) => tx.listConnections('\ud800'))), ['odd']);
   assert.equal(await store.get('verily/indexed/connection-local'), true);
+});
+
+test('the instance store finds a share by its token hash after rotation and removal', async () => {
+  const store = new MemoryStore();
+
+  await store.put('verily/shares/c0', { connectionId: 'c0', tokenHash: 'h0' } as Share);
+
+  const storage = recordStorage(store),
+    share = (tokenHash: string) => ({ connectionId: 'c1', tokenHash }) as Share,
+    find = (tokenHash: string) => storage.read((tx) => tx.findShare(tokenHash));
+
+  // backfilled from before the key was kept
+  assert.equal((await find('h0'))?.connectionId, 'c0');
+
+  await storage.transaction((tx) => tx.put('shares', 'c1', share('h1')));
+  assert.equal((await find('h1'))?.connectionId, 'c1');
+
+  // a new share for the same record replaces the old token's key
+  await storage.transaction((tx) => tx.put('shares', 'c1', share('h2')));
+  assert.equal(await find('h1'), undefined);
+  assert.equal((await find('h2'))?.tokenHash, 'h2');
+
+  await storage.transaction((tx) => tx.delete('shares', 'c1'));
+  assert.equal(await find('h2'), undefined);
 });

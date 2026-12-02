@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
-import type { Connection, Records, Storage, Transaction } from '../core/index.js';
+import type { Connection, Records, Share, Storage, Transaction } from '../core/index.js';
 
 export { Pool } from 'pg';
 
@@ -30,6 +30,10 @@ export class PostgresStorage implements Storage {
       // listConnections filters on this expression, so one holder's records are read alone.
       await client.query(`CREATE INDEX IF NOT EXISTS verily_records_local
         ON verily_records (namespace, kind, (value->'local'->>'id'))`);
+
+      // findShare looks a share up by its token's hash, on a public route.
+      await client.query(`CREATE INDEX IF NOT EXISTS verily_records_token
+        ON verily_records (namespace, kind, (value->>'tokenHash'))`);
 
       await client.query('COMMIT');
     } catch (error) {
@@ -119,6 +123,15 @@ export class PostgresStorage implements Storage {
         );
 
         return result.rows.map((row) => row.value as Connection);
+      },
+      async findShare(tokenHash) {
+        const result = await client.query(
+          `SELECT value FROM verily_records
+          WHERE namespace=$1 AND kind='shares' AND value->>'tokenHash'=$2`,
+          [namespace, tokenHash],
+        );
+
+        return result.rows[0]?.value as Share | undefined;
       },
     };
   }

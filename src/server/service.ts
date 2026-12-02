@@ -1687,7 +1687,7 @@ export class VerilyService {
   async joining(flow: Flow): Promise<Connection | undefined> {
     if (flow.kind !== 'connect' || flow.phase !== 'approval') return undefined;
 
-    return this.transaction((tx) => this.joins(tx, flow));
+    return this.readOnly((tx) => this.joins(tx, flow));
   }
 
   /**
@@ -1810,7 +1810,7 @@ export class VerilyService {
    * to hand out, exactly like the evidence page it is linked from.
    */
   async proof(id: string, local?: LocalAccount): Promise<string> {
-    return this.transaction(async (tx) => {
+    return this.readOnly(async (tx) => {
       const connection = await tx.get('connections', id);
 
       if (
@@ -1829,7 +1829,7 @@ export class VerilyService {
   }
 
   async read(id: string, local?: LocalAccount): Promise<Evidence> {
-    return this.transaction(async (tx) => {
+    return this.readOnly(async (tx) => {
       const connection = await tx.get('connections', id);
 
       if (!connection || (connection.visibility !== 'public' && connection.local.id !== local?.id))
@@ -2076,8 +2076,8 @@ export class VerilyService {
   }
 
   async shared(token: string) {
-    return this.transaction(async (tx) => {
-      const share = (await tx.list('shares')).find((s) => s.tokenHash === hash(token));
+    return this.readOnly(async (tx) => {
+      const share = await tx.findShare(hash(token));
 
       if (!share || share.revokedAt !== undefined || expired(share, this.now()))
         throw new Unavailable();
@@ -2594,6 +2594,7 @@ function upgraded(tx: Transaction, written?: Set<string>): Transaction {
     list: async (kind) => (await tx.list(kind)).map((value) => upgrade(kind, value)!),
     listConnections: async (localId) =>
       (await tx.listConnections(localId)).map((value) => upgrade('connections', value)!),
+    findShare: (tokenHash) => tx.findShare(tokenHash),
   };
 }
 

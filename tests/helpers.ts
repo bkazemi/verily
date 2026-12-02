@@ -50,6 +50,9 @@ export class MemoryStorage implements Storage {
         async listConnections(localId) {
           return (await this.list('connections')).filter((c) => c.local.id === localId);
         },
+        async findShare(tokenHash) {
+          return (await this.list('shares')).find((s) => s.tokenHash === tokenHash);
+        },
       });
 
       this.rows = rows;
