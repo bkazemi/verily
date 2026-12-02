@@ -3,6 +3,15 @@
 Changes that matter to people using Verily, newest first. Versions before 0.7.0 are in the
 [git history](https://github.com/bkazemi/verily/commits/v0.6.0).
 
+## [0.12.1] - 2026-12-02
+
+### Fixed
+
+- **The `/published` JSON list includes expired, unconfirmed and retired records,**
+  matching the public page, so embeds can show their status instead of dropping them.
+  Revoked and unlisted records stay excluded. Update the backend for this to take
+  effect; `service.published()` keeps its verified-only behavior for existing callers.
+
 ## [0.12.0] - 2026-12-02
 
 ### Added
