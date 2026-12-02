@@ -3,6 +3,27 @@
 Changes that matter to people using Verily, newest first. Versions before 0.7.0 are in the
 [git history](https://github.com/bkazemi/verily/commits/v0.6.0).
 
+## [0.12.0] - 2026-12-02
+
+### Added
+
+- **A site can revoke a deleted user's records** with `revokeAll` on the site client,
+  which posts to `/site/revoke`. The instance cancels the user's open flows, revokes
+  every record, and refuses new handoffs for that user for a day.
+- **`Store` takes an optional `allow`** for counting rate limits atomically. The Postgres
+  store has one, so its rate limits no longer wait on the instance's lock.
+
+### Changed
+
+- **`Storage` needs `listConnections`, `findShare` and `read`.** A custom storage must
+  add them: the first two find one holder's records or one share without reading every
+  record, and `read` runs work that writes nothing. Postgres serves `read` from a
+  snapshot without the write lock.
+- **Evidence pages, proofs, share links and `/mine` no longer wait on writes.**
+- **An instance on Node and Postgres must stop every process on an older version before
+  the first one on 0.12.0 starts.** The first start indexes existing connections and
+  shares once, and a record an older process writes after that is missed.
+
 ## [0.11.2] - 2026-12-01
 
 ### Fixed
