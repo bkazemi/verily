@@ -22,6 +22,12 @@ export interface Store extends KeyValue {
    * Without it, reads run as transactions.
    */
   read?<T>(work: (tx: KeyValue) => Promise<T>): Promise<T>;
+  /**
+   * Counts a request against each bucket, a `{ count, expiresAt }` value at its key that
+   * starts again once `expiresAt` has passed. Refuses, counting nothing, if any would go
+   * over its limit. Without it, the count runs as a transaction.
+   */
+  allow?(buckets: { key: string; limit: number }[], windowMs: number): Promise<boolean>;
 }
 
 /**

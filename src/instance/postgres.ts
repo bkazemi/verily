@@ -54,6 +54,51 @@ export class PostgresStore implements Store {
     return this.run(work, false);
   }
 
+  /**
+   * Without the instance lock: each bucket's row lock orders the requests that share it,
+   * and buckets are taken in key order so two requests cannot deadlock.
+   */
+  async allow(buckets: { key: string; limit: number }[], windowMs: number): Promise<boolean> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const now = Date.now();
+
+      for (const { key, limit } of [...buckets].sort((a, b) => (a.key < b.key ? -1 : 1))) {
+        // a bucket whose window has passed starts again at one
+        const { rows } = await client.query(
+          `INSERT INTO verily_instance(namespace,key,value)
+          VALUES($1, $2, jsonb_build_object('count', 1, 'expiresAt', $3::bigint))
+          ON CONFLICT(namespace,key) DO UPDATE SET value = CASE
+            WHEN (verily_instance.value->>'expiresAt')::bigint > $4::bigint
+            THEN jsonb_set(verily_instance.value, '{count}',
+              to_jsonb((verily_instance.value->>'count')::int + 1))
+            ELSE EXCLUDED.value END
+          RETURNING (value->>'count')::int AS count`,
+          [this.namespace, key, now + windowMs, now],
+        );
+
+        if (rows[0].count > limit) {
+          await client.query('ROLLBACK');
+
+          return false;
+        }
+      }
+
+      await client.query('COMMIT');
+
+      return true;
+    } catch (error) {
+      await client.query('ROLLBACK');
+
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   private async run<T>(work: (tx: KeyValue) => Promise<T>, writes: boolean): Promise<T> {
     const client = await this.pool.connect();
 

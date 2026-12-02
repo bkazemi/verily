@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Pool, PostgresStorage } from '../src/postgres/index.js';
 import { PostgresStore } from '../src/instance/postgres.js';
+import { allow } from '../src/instance/limits.js';
 import { VerilyService } from '../src/server/service.js';
 import type { LocalAccount } from '../src/core/index.js';
 import { alice, bob, fakeProvider } from './helpers.js';
@@ -258,6 +259,76 @@ test(
       );
     } finally {
       await pool.query('DELETE FROM verily_records WHERE namespace=$1', [namespace]);
+      await pool.query('DELETE FROM verily_instance WHERE namespace=$1', [namespace]);
+      await pool.end();
+    }
+  },
+);
+
+test(
+  'real Postgres: rate limits count without the instance lock and refuse all or nothing',
+  { skip: !process.env.TEST_DATABASE_URL },
+  async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL }),
+      namespace = `test-${randomUUID()}`,
+      store = new PostgresStore(pool, namespace);
+
+    try {
+      await store.migrate();
+
+      // concurrent requests on one bucket never pass its limit
+      const passed = await Promise.all(
+        Array.from({ length: 12 }, () => allow(store, [{ key: 'one', limit: 5 }])),
+      );
+
+      assert.equal(passed.filter(Boolean).length, 5);
+      assert.equal((await store.get<{ count: number }>('rate/one'))?.count, 5);
+
+      // a refusal undoes the count already made in a bucket sorted before it
+      assert.equal(
+        await allow(store, [
+          { key: 'a-other', limit: 5 },
+          { key: 'one', limit: 5 },
+        ]),
+        false,
+      );
+
+      assert.equal(await store.get('rate/a-other'), undefined);
+
+      // a bucket whose window has passed starts again
+      await store.put('rate/old', { count: 9, expiresAt: Date.now() - 1 });
+      assert.equal(await allow(store, [{ key: 'old', limit: 5 }]), true);
+      assert.equal((await store.get<{ count: number }>('rate/old'))?.count, 1);
+
+      // a count goes through while another transaction holds the instance lock
+      let release!: () => void;
+      let held!: () => void;
+      const holding = new Promise<void>((resolve) => (held = resolve));
+
+      const writer = store.transaction(async () => {
+        held();
+        await new Promise<void>((resolve) => (release = resolve));
+      });
+
+      await holding;
+
+      let timer: NodeJS.Timeout | undefined;
+
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('allow waited for the lock')), 2000);
+      });
+
+      try {
+        assert.equal(
+          await Promise.race([allow(store, [{ key: 'free', limit: 5 }]), deadline]),
+          true,
+        );
+      } finally {
+        clearTimeout(timer);
+        release();
+        await writer;
+      }
+    } finally {
       await pool.query('DELETE FROM verily_instance WHERE namespace=$1', [namespace]);
       await pool.end();
     }

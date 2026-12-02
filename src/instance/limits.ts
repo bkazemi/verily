@@ -23,19 +23,23 @@ export async function allow(
   storage: Store,
   buckets: { key: string; limit: number }[],
 ): Promise<boolean> {
+  const keyed = buckets.map(({ key, limit }) => ({ key: `rate/${key}`, limit }));
+
+  if (storage.allow) return storage.allow(keyed, windowMs);
+
   return storage.transaction(async (tx) => {
     const now = Date.now();
     const next: [string, Bucket][] = [];
 
-    for (const { key, limit } of buckets) {
-      const previous = await tx.get<Bucket>(`rate/${key}`);
+    for (const { key, limit } of keyed) {
+      const previous = await tx.get<Bucket>(key);
 
       const bucket =
         previous && previous.expiresAt > now ? previous : { count: 0, expiresAt: now + windowMs };
 
       if (bucket.count >= limit) return false;
 
-      next.push([`rate/${key}`, { ...bucket, count: bucket.count + 1 }]);
+      next.push([key, { ...bucket, count: bucket.count + 1 }]);
     }
 
     for (const [key, bucket] of next) await tx.put(key, bucket);
